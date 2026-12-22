@@ -111,10 +111,16 @@ c = IDCClient()
 df = c.sql_query("""SELECT PatientID, StudyDate, SeriesInstanceUID, SeriesDescription,
                            Modality, instanceCount, series_size_MB
                     FROM index WHERE collection_id = 'breast_mri_nact_pilot'""")
+import pandas as pd
+df['instanceCount'] = pd.to_numeric(df.instanceCount, errors='coerce').fillna(0)
+df['series_size_MB'] = pd.to_numeric(df.series_size_MB, errors='coerce').fillna(0)
+df['SeriesDescription'] = df.SeriesDescription.fillna('').astype(str)
+df['StudyDate'] = df.StudyDate.astype(str)
+print(f"{len(df)} series in collection, {df.PatientID.nunique()} patients")
 d = df[df.StudyDate == df.groupby('PatientID').StudyDate.transform('min')]   # baseline visit
-dce = d[(d.Modality == 'MR') & (d.instanceCount >= 150) & ~d.SeriesDescription.str.contains(':')]
+dce = d[(d.Modality == 'MR') & (d.instanceCount >= 150) & ~d.SeriesDescription.str.contains(':', regex=False)]
 seg = d[(d.Modality == 'SEG') & d.PatientID.isin(dce.PatientID)]
-sel = dce._append(seg) if hasattr(dce, '_append') else dce.append(seg)
+sel = pd.concat([dce, seg])
 size = float(sel.series_size_MB.sum())
 print(f"{len(dce)} DCE + {len(seg)} SEG series, {size:.0f} MB")
 assert 0 < size < 5000, "selection looks wrong (expected about 1.2 GB); aborting"
