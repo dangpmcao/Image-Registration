@@ -130,7 +130,7 @@ def list_pairs(dataset: str, root: Path, split: str = "val", seed: int = 42) -> 
             ed, es, contours = _phase_contours(contour_dir)
             if dataset == "sunnybrook":
                 pairs.append(PairSpec(dataset, case, f"{case}:ED{ed}", f"{case}:ES{es}",
-                                      dicom_dir, dicom_dir))
+                                      dicom_dir, dicom_dir, contour_dir, contour_dir))
             else:
                 slices = sorted({index for index, phase in contours if phase == ed}
                                 & {index for index, phase in contours if phase == es})

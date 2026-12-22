@@ -100,3 +100,22 @@ def resize_field(field: np.ndarray, shape: tuple[int, int, int],
                                                          order=1, mode="nearest",
                                                          prefilter=False) * scales[axis]
     return out
+
+
+LIFT_DEPTH = 3
+
+
+def lift2d(image: np.ndarray) -> np.ndarray:
+    """[H,W] -> [3,H,W] identical slices so 3D methods can register 2D images."""
+    image = np.asarray(image)
+    return np.repeat(image[None], LIFT_DEPTH, axis=0) if image.ndim == 2 else image
+
+
+def lift_spacing(spacing) -> tuple[float, float, float]:
+    spacing = tuple(float(v) for v in spacing)
+    return (1.0, *spacing) if len(spacing) == 2 else spacing
+
+
+def lower_field(field3: np.ndarray, ndim: int) -> np.ndarray:
+    """Middle slice and in-plane components of a lifted field; 3D passes through."""
+    return field3[LIFT_DEPTH // 2, ..., 1:].copy() if ndim == 2 else field3

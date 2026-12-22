@@ -175,6 +175,34 @@ def _mask_for(path: Path, fixed: nib.spatialimages.SpatialImage) -> np.ndarray |
     return (_on_grid(nib.load(str(candidate)), fixed, order=0) > 0).transpose(2, 1, 0).copy()
 
 
+def _point_file(image: Path, kind: str) -> Path | None:
+    folder = image.parent.name.replace("images", kind)
+    candidate = image.parent.parent / folder / image.name.replace(".nii.gz", ".csv")
+    return candidate if folder != image.parent.name and candidate.is_file() else None
+
+
+def _landmarks(spec: PairSpec, fixed_nii, moving_nii):
+    """Corresponding Learn2Reg points as (z, y, x) voxels on the shared fixed grid.
+
+    Manual landmarks are preferred; otherwise the challenge keypoints are used.
+    CSV rows are NIfTI voxel indices (i, j, k); arrays here are transposed to (k, j, i).
+    """
+    if spec.dataset not in ("lungct", "nlst2023"):
+        return None, None, None
+    if fixed_nii.shape != moving_nii.shape or not np.allclose(fixed_nii.affine, moving_nii.affine, atol=1e-4):
+        return None, None, None
+    for kind in ("landmarks", "keypoints"):
+        fixed_file, moving_file = _point_file(spec.fixed_path, kind), _point_file(spec.moving_path, kind)
+        if fixed_file is None or moving_file is None:
+            continue
+        fixed_points = np.loadtxt(fixed_file, delimiter=",", ndmin=2)[:, ::-1].copy()
+        moving_points = np.loadtxt(moving_file, delimiter=",", ndmin=2)[:, ::-1].copy()
+        if fixed_points.shape != moving_points.shape or fixed_points.shape[1] != 3:
+            raise ValueError(f"Mismatched {kind} files for {spec.pair_id}")
+        return fixed_points, moving_points, kind
+    return None, None, None
+
+
 def load_pair(spec: PairSpec, *, intensity_range: tuple[float, float] | None = None) -> Pair:
     """Load and align moving/labels to the fixed grid; return (z,y,x) arrays."""
     if spec.dataset not in (*_L2R, "acdc", "ixi"):
@@ -207,7 +235,9 @@ def load_pair(spec: PairSpec, *, intensity_range: tuple[float, float] | None = N
                else tuple(float(np.linalg.norm(fixed_nii.affine[:3, axis])) for axis in (2, 1, 0)))
     if any(not np.isfinite(v) or v <= 0 for v in spacing):
         raise ValueError("Invalid NIfTI spacing")
+    landmarks_fixed, landmarks_moving, _ = _landmarks(spec, fixed_nii, moving_nii)
     return Pair(fixed, moving, label(spec.fixed_label_path), label(spec.moving_label_path),
                 spacing, spec.fixed_id, spec.moving_id, dataset=spec.dataset,
+                landmarks_fixed=landmarks_fixed, landmarks_moving=landmarks_moving,
                 fixed_mask=_mask_for(spec.fixed_path, fixed_nii),
                 moving_mask=_mask_for(spec.moving_path, fixed_nii))

@@ -199,3 +199,50 @@ class MethodsTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BenchmarkAdaptationTest(unittest.TestCase):
+    """Checks for the 2D lifting, NMI loss and protocol used by experiments/."""
+
+    @classmethod
+    def setUpClass(cls):
+        torch.set_num_threads(1)
+
+    def test_planar_rueckert_has_no_through_plane_motion(self):
+        rng = np.random.default_rng(3)
+        base = np.zeros((24, 24), np.float32)
+        base[6:18, 8:16] = 1
+        moving = np.roll(base, 2, axis=1)
+        stack = lambda image: np.repeat(image[None], 3, axis=0)
+        result = rueckert.register(stack(base) + 0.01 * rng.random((3, 24, 24), dtype=np.float32),
+                                   stack(moving), voxel_spacing=(1, 1, 1), mask=np.ones((3, 24, 24), bool),
+                                   final_spacing_mm=6, levels=2, affine_iterations=5,
+                                   ffd_iterations=10, max_dim=24, planar=True, ffd_norm="max")
+        self.assertEqual(float(np.abs(result.field[..., 0]).max()), 0.0)
+        self.assertTrue(np.allclose(result.affine_matrix[0], [1, 0, 0, 0]))
+        self.assertTrue(np.allclose(result.affine_matrix[:3, 0], [1, 0, 0]))
+
+    def test_nmi_loss_prefers_aligned_images_and_has_gradient(self):
+        from cnn.similarity import nmi
+        image = torch.rand(1, 1, 6, 16, 16)
+        shifted = torch.roll(image, 3, dims=-1).requires_grad_(True)
+        self.assertGreater(float(nmi(image, image)), float(nmi(image, shifted)))
+        nmi(image, shifted).backward()
+        self.assertTrue(torch.isfinite(shifted.grad).all() and shifted.grad.abs().sum() > 0)
+
+    def test_planar_dlir_stage_zeroes_z_displacement(self):
+        specs = [{"kind": "deformable", "target_spacing_mm": [1, 2, 2], "spacing_mm": [1, 8, 8],
+                  "pool_counts": [0, 2, 2], "planar": True}]
+        model = DLIR3D(specs)
+        image = torch.rand(1, 1, 3, 20, 20)
+        field, _ = model(image, image.roll(1, -1), voxel_spacing=(1, 1, 1))
+        self.assertEqual(float(field[..., 0].abs().max()), 0.0)
+
+    def test_protocol_stage_spacing_matches_pooling(self):
+        from experiments.protocol import PROTOCOL, dlir_settings
+        for dataset in PROTOCOL:
+            for spec in dlir_settings(dataset).get("stages", []):
+                if spec["kind"] != "deformable":
+                    continue
+                actual = [t * 2 ** p for t, p in zip(spec["target_spacing_mm"], spec["pool_counts"])]
+                self.assertTrue(np.allclose(actual, spec["spacing_mm"]), (dataset, spec))

@@ -142,8 +142,13 @@ def _bending(displacement_mm: Tensor, spacing_mm: Tensor) -> Tensor:
 
 
 def _descent(parameter: Tensor, objective, iterations: int, step: float,
-             tolerance: float, history: list[float]) -> None:
-    """Normalized gradient descent with backtracking and a stopping test."""
+             tolerance: float, history: list[float], *, norm: str = "l2") -> None:
+    """Normalized gradient descent with backtracking and a stopping test.
+
+    ``norm="l2"`` takes a step of fixed Euclidean length in parameter space.
+    ``norm="max"`` scales the step so the largest per-control-point move
+    equals ``step``; for dense lattices this avoids an O(1/sqrt(N)) step.
+    """
     for _ in range(iterations):
         if parameter.grad is not None:
             parameter.grad = None
@@ -152,10 +157,11 @@ def _descent(parameter: Tensor, objective, iterations: int, step: float,
         gradient = parameter.grad
         if gradient is None or not torch.isfinite(gradient).all():
             raise RuntimeError("NMI gradient is nonfinite")
-        norm = gradient.norm()
-        if norm.item() < 1e-10:
+        scale = (gradient.norm() if norm == "l2"
+                 else gradient.reshape(-1, gradient.shape[-1]).norm(dim=-1).max())
+        if scale.item() < 1e-10:
             break
-        direction = -gradient / norm
+        direction = -gradient / scale
         original = parameter.detach().clone()
         baseline = float(current.detach())
         accepted = False
@@ -184,13 +190,17 @@ def register(
     bins: int = 32, max_dim: int = 64, bending_weight: float = 0.01,
     affine_step: float = 0.02, ffd_step_mm: float = 0.25,
     tolerance: float = 1e-5, device: str = "cpu",
-    max_output_voxels: int = 20_000_000,
+    max_output_voxels: int = 20_000_000, planar: bool = False,
+    ffd_norm: str = "l2",
 ) -> RegistrationResult:
     """Register a 3D pair, returning a full-resolution fixed-to-moving pull field.
 
     The final control spacing is in mm. Coarser levels double it while image
     resolution increases from coarse to fine. An ROI mask should be supplied
     for a breast-paper experiment; the default uses positive fixed voxels.
+    ``planar=True`` keeps the transform in-plane (no z motion and no z-dependent
+    affine terms), used for 2D images stacked as identical slices.
+    ``ffd_norm`` selects the FFD step normalization of ``_descent``.
     """
     fixed, moving = np.asarray(fixed, np.float32), np.asarray(moving, np.float32)
     if (fixed.ndim != 3 or moving.shape != fixed.shape or min(fixed.shape) < 3
@@ -207,7 +217,8 @@ def register(
             or bins < 8 or max_dim < 3 or not np.isfinite(bending_weight)
             or bending_weight < 0 or not np.isfinite(affine_step)
             or not np.isfinite(ffd_step_mm) or not np.isfinite(tolerance)
-            or affine_step <= 0 or ffd_step_mm <= 0 or tolerance < 0):
+            or affine_step <= 0 or ffd_step_mm <= 0 or tolerance < 0
+            or ffd_norm not in ("l2", "max")):
         raise ValueError("invalid registration settings")
     region = fixed > 0 if mask is None else np.asarray(mask, dtype=bool)
     if region.shape != fixed.shape or not region.any():
@@ -229,6 +240,12 @@ def register(
         raise ValueError("ROI disappeared at a coarse image resolution")
     history: list[float] = []
     affine = torch.zeros(12, device=torch_device, requires_grad=True)
+    if planar:
+        # Zero z output row, z input column and z translation of the affine.
+        affine_mask = torch.ones(12, device=torch_device)
+        affine_mask[[0, 1, 2, 3, 6, 9]] = 0
+        affine.register_hook(lambda gradient: gradient * affine_mask)
+        control_mask = torch.tensor([0.0, 1.0, 1.0], device=torch_device)
 
     def level_data(index: int):
         shape = shapes[index]
@@ -269,6 +286,8 @@ def register(
         control_np = (np.zeros((*grid_shape, 3), np.float32) if control_np is None
                       else subdivide_lattice(control_np, grid_shape))
         control = torch.tensor(control_np, device=torch_device, requires_grad=True)
+        if planar:
+            control.register_hook(lambda gradient: gradient * control_mask)
         affine_field = _affine_field(affine.detach(), grid, local_spacing)
 
         def ffd_objective():
@@ -279,7 +298,7 @@ def register(
 
         history.append(float(ffd_objective().detach()))
         _descent(control, ffd_objective, ffd_iterations,
-                 ffd_step_mm, tolerance, history)
+                 ffd_step_mm, tolerance, history, norm=ffd_norm)
         control_np = control.detach().cpu().numpy()
 
     theta = affine.detach().cpu().numpy()

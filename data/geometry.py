@@ -8,8 +8,10 @@ def bspline_basis(length: int, spacing: float) -> np.ndarray:
     if length < 1 or not np.isfinite(spacing) or spacing <= 0:
         raise ValueError("image length and grid spacing must be positive and finite")
     positions = np.arange(length, dtype=np.float64) / spacing
-    cell = np.floor(positions).astype(int)
-    u = positions - cell
+    # Tolerate rounding just below an integer, so the same physical extent always
+    # yields the same lattice size (working grid vs. full-resolution grid).
+    cell = np.floor(positions + 1e-7).astype(int)
+    u = np.clip(positions - cell, 0.0, 1.0)
     weights = np.stack(((1 - u) ** 3 / 6,
                         (3 * u ** 3 - 6 * u ** 2 + 4) / 6,
                         (-3 * u ** 3 + 3 * u ** 2 + 3 * u + 1) / 6,

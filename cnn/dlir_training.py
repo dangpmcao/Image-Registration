@@ -14,16 +14,22 @@ import numpy as np
 import torch
 
 from cnn.devos import DLIR3D, bending_energy_mm, nlst_stage_specs, sunnybrook_stage_specs
-from cnn.dlir_data import augment, load_dlir_pair, pair_specs, tensors
+from cnn.dlir_data import PairCache, augment, pair_specs, to_tensors
 from cnn.model3d import ncc_loss3d
+from cnn.similarity import nmi
 from data.registry import DATASET_FOLDERS
 
 
-def stage_loss(model, fixed, moving, spacing, stage: int, bending: float):
+def stage_loss(model, fixed, moving, spacing, stage: int, bending: float,
+               similarity: str = "ncc"):
     _, _, details = model(fixed, moving, voxel_spacing=spacing, upto_stage=stage,
                            return_details=True)
-    # Full image NCC, not a segmentation/foreground-weighted training objective.
-    loss = ncc_loss3d(details["fixed"], details["warped"], torch.ones_like(details["fixed"])) - 1
+    if similarity == "nmi":
+        # NMI lies in [1, 2]; negate so lower is better, like -NCC.
+        loss = -nmi(details["fixed"], details["warped"])
+    else:
+        # Full image NCC, not a segmentation/foreground-weighted training objective.
+        loss = ncc_loss3d(details["fixed"], details["warped"], torch.ones_like(details["fixed"])) - 1
     if model.stage_specs[stage]["kind"] == "deformable" and bending:
         loss = loss + bending * bending_energy_mm(details["local_field"], details["spacing"])
     return loss
@@ -44,18 +50,23 @@ def save_checkpoint(path, model, optimizer, config, stage, step, best, rng):
 def main(argv=None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dataset", choices=DATASET_FOLDERS, required=True)
-    parser.add_argument("--preset", choices=("sunnybrook-single", "sunnybrook-multi", "chest-ct", "custom"),
-                        required=True)
+    parser.add_argument("--preset", choices=("sunnybrook-single", "sunnybrook-multi", "chest-ct",
+                                             "custom", "auto"), required=True,
+                        help="auto: take stages, steps, batch and similarity from experiments/protocol.py")
     parser.add_argument("--stages-config", type=Path, help="JSON list of stage specifications for custom preset")
     parser.add_argument("--fold", type=int, choices=(1, 2, 3))
     parser.add_argument("--root", type=Path)
     parser.add_argument("--output", type=Path, default=Path("results"))
     parser.add_argument("--run-name", required=True)
-    parser.add_argument("--steps-per-stage", type=int, nargs="+", default=[10000])
+    parser.add_argument("--steps-per-stage", type=int, nargs="+")
     parser.add_argument("--batch-size", type=int, nargs="+", help="Logical batch size per stage")
     parser.add_argument("--learning-rate", type=float, default=1e-4,
                         help="Explicit implementation choice; the paper does not specify Adam's LR")
     parser.add_argument("--bending", type=float, default=0.05)
+    parser.add_argument("--similarity", choices=("ncc", "nmi"))
+    parser.add_argument("--monitor-split", choices=("train", "val", "test"), default="val",
+                        help="Split for validation loss; never the reported evaluation split")
+    parser.add_argument("--cache-dir", type=Path, help="Disk cache for network-ready pairs")
     parser.add_argument("--val-every", type=int, default=200)
     parser.add_argument("--val-pairs", type=int, default=8)
     parser.add_argument("--crop-shape", type=int, nargs=3, help="Additional training crop z y x; changes paper FOV")
@@ -71,7 +82,22 @@ def main(argv=None) -> None:
         parser.error("invalid training settings; crops must have sides >= 6")
     if args.device == "cuda" and not torch.cuda.is_available():
         parser.error("CUDA requested but unavailable; use a scheduler-assigned GPU")
-    if args.preset.startswith("sunnybrook"):
+    input_spacing, similarity = None, args.similarity or "ncc"
+    if args.preset == "auto":
+        from experiments.protocol import dlir_settings
+        settings = dlir_settings(args.dataset)
+        args.preset = settings["preset"]
+        args.fold = settings.get("fold", args.fold)
+        args.monitor_split = settings["monitor_split"]
+        similarity = args.similarity or settings["similarity"]
+        input_spacing = settings.get("input_spacing_mm")
+        args.steps_per_stage = args.steps_per_stage or settings.get("steps")
+        args.batch_size = args.batch_size or settings.get("batch")
+        if args.preset == "auto":
+            specs, default_batch = settings["stages"], [4] * len(settings["stages"])
+    if args.preset == "auto":
+        pass
+    elif args.preset.startswith("sunnybrook"):
         specs = sunnybrook_stage_specs(args.preset.removeprefix("sunnybrook-"))
         default_batch = [8] if len(specs) == 1 else [16, 8]
     elif args.preset == "chest-ct":
@@ -89,10 +115,12 @@ def main(argv=None) -> None:
             parser.error(f"{name} expects one positive integer or one per stage")
         return values
 
-    budgets = expand(args.steps_per_stage, "--steps-per-stage")
+    budgets = expand(args.steps_per_stage or [10000], "--steps-per-stage")
     batch_sizes = expand(args.batch_size or default_batch, "--batch-size")
     train_specs = pair_specs(args.dataset, "train", args.preset, args.root, args.seed, args.fold)
-    val_specs = pair_specs(args.dataset, "val", args.preset, args.root, args.seed, args.fold)[:args.val_pairs]
+    val_specs = pair_specs(args.dataset, args.monitor_split, args.preset, args.root,
+                           args.seed, args.fold)[:args.val_pairs]
+    load = PairCache(args.preset, input_spacing, args.cache_dir)
     manifest = {"train": [asdict(spec) for spec in train_specs],
                 "validation": [asdict(spec) for spec in val_specs]}
     manifest_text = json.dumps(manifest, default=str, sort_keys=True, indent=2) + "\n"
@@ -108,6 +136,8 @@ def main(argv=None) -> None:
               "preset": args.preset, "stage_specs": specs, "fold": args.fold, "seed": args.seed,
               "steps_per_stage": budgets, "batch_sizes": batch_sizes,
               "learning_rate": args.learning_rate, "bending": args.bending,
+              "similarity": similarity, "input_spacing_mm": input_spacing,
+              "monitor_split": args.monitor_split,
               "crop_shape": args.crop_shape, "val_every": args.val_every,
               "pair_manifest_sha256": hashlib.sha256(manifest_text.encode()).hexdigest(),
               "paper_sha256": paper_hashes,
@@ -145,12 +175,14 @@ def main(argv=None) -> None:
         values = []
         with torch.no_grad():
             for spec in val_specs:
-                fixed, moving, spacing = tensors(load_dlir_pair(spec, args.preset), args.preset, device)
+                fixed, moving, spacing = load(spec)
+                fixed, moving = to_tensors(fixed, moving, device)
                 # A smoke crop is also applied deterministically to validation.
                 if args.crop_shape:
                     slices = tuple(slice(0, min(n, limit)) for n, limit in zip(fixed.shape[-3:], args.crop_shape))
                     fixed, moving = (image[(slice(None), slice(None), *slices)] for image in (fixed, moving))
-                values.append(float(stage_loss(model, fixed, moving, spacing, stage, args.bending)))
+                values.append(float(stage_loss(model, fixed, moving, spacing, stage,
+                                               args.bending, similarity)))
         model.train()
         return float(np.mean(values))
 
@@ -167,11 +199,11 @@ def main(argv=None) -> None:
             optimizer.zero_grad(set_to_none=True)
             train_loss = 0.0
             for index in rng.integers(len(train_specs), size=batch_sizes[stage]):
-                fixed, moving, spacing = tensors(load_dlir_pair(train_specs[int(index)], args.preset),
-                                                 args.preset, device)
+                fixed, moving, spacing = load(train_specs[int(index)])
+                fixed, moving = to_tensors(fixed, moving, device)
                 fixed, moving, spacing = augment(fixed, moving, spacing, rng, args.preset,
                                                  tuple(args.crop_shape) if args.crop_shape else None)
-                loss = stage_loss(model, fixed, moving, spacing, stage, args.bending)
+                loss = stage_loss(model, fixed, moving, spacing, stage, args.bending, similarity)
                 if not torch.isfinite(loss):
                     raise RuntimeError(f"nonfinite loss at stage={stage}, step={step}")
                 (loss / batch_sizes[stage]).backward()

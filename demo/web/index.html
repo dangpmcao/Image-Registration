@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rueckert vs DLIR — registration benchmark</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Mono:wght@400;600&family=Atkinson+Hyperlegible+Next:wght@300;400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="hero">
+  <div class="hero-text">
+    <h1>Two ways to bend one image onto another</h1>
+    <p class="lede">
+      <span class="swatch rueckert"></span><strong>Rueckert et al. (1999)</strong> optimizes a B-spline
+      deformation for every pair, maximizing mutual information.
+      <span class="swatch dlir"></span><strong>DLIR</strong> (de Vos et al., 2019) trains a network
+      once and predicts the deformation in a single pass.
+      Both ran on the same pairs from eleven datasets.
+    </p>
+    <div class="hero-switch" role="group" aria-label="Deformation shown in the picture">
+      <button type="button" data-method="rueckert" class="rueckert" aria-pressed="true">Show Rueckert</button>
+      <button type="button" data-method="dlir" class="dlir" aria-pressed="false">Show DLIR</button>
+    </div>
+    <p class="hero-caption" id="hero-caption"></p>
+  </div>
+  <figure class="hero-figure">
+    <canvas id="hero-canvas" width="640" height="640" aria-label="Moving image deforming onto the fixed image, with the deformation grid"></canvas>
+  </figure>
+</header>
+
+<main>
+  <section class="results" aria-labelledby="results-title">
+    <div class="section-head">
+      <h2 id="results-title">Results by dataset</h2>
+      <p class="legend">
+        <span class="mark before"></span>Before registration
+        <span class="mark rueckert"></span>Rueckert
+        <span class="mark dlir"></span>DLIR
+        <span class="legend-note">Mean over evaluated pairs. In every row, further right is better.</span>
+      </p>
+    </div>
+    <div class="board" id="board" role="table" aria-label="Benchmark summary"></div>
+  </section>
+
+  <section class="viewer" id="viewer" aria-labelledby="viewer-title">
+    <div class="section-head">
+      <h2 id="viewer-title">Inspect a pair</h2>
+      <p class="hint">Hover over any image to follow the same point in all four.</p>
+    </div>
+    <div class="controls">
+      <label>Dataset <select id="dataset-select"></select></label>
+      <label>Pair <select id="pair-select"></select></label>
+      <div class="segmented" id="plane-control" role="group" aria-label="Plane">
+        <button type="button" data-plane="axial" aria-pressed="true">Axial</button>
+        <button type="button" data-plane="coronal" aria-pressed="false">Coronal</button>
+        <button type="button" data-plane="sagittal" aria-pressed="false">Sagittal</button>
+      </div>
+      <label class="slice">Slice <input type="range" id="slice" min="0" max="0" value="0"><output id="slice-out"></output></label>
+    </div>
+    <div class="controls">
+      <div class="segmented" id="mode-control" role="group" aria-label="Show">
+        <button type="button" data-mode="image" aria-pressed="true">Images</button>
+        <button type="button" data-mode="difference" aria-pressed="false">Difference to fixed</button>
+        <button type="button" data-mode="checker" aria-pressed="false">Checkerboard</button>
+        <button type="button" data-mode="jacobian" aria-pressed="false">Volume change</button>
+      </div>
+      <label class="toggle"><input type="checkbox" id="grid-toggle" checked> Deformation grid</label>
+      <label class="toggle"><input type="checkbox" id="contour-toggle" checked> Label outlines</label>
+    </div>
+    <div class="panels" id="panels"></div>
+    <p class="jacobian-key" id="jacobian-key" hidden>
+      <span class="ramp"></span>
+      <span>Shrinks</span><span>Unchanged</span><span>Grows</span>
+      <span class="fold"></span><span>Folded (det&nbsp;J&nbsp;≤&nbsp;0)</span>
+    </p>
+  </section>
+
+  <section class="notes">
+    <h2>How these numbers were made</h2>
+    <p>Each dataset is scored on one split that has labels, landmarks or a known shift; DLIR never
+      trains on it. Learn2Reg hides test labels, so OASIS 3D and Abdomen CT are scored on their
+      labelled validation pairs. 2D images are registered as stacks of three identical slices with
+      motion kept in-plane. Settings are adapted per dataset and do not reproduce either paper's
+      cohorts exactly.</p>
+    <p>Rueckert runs on the CPU, so its time is the full optimization. DLIR time is one forward pass
+      of the trained network.</p>
+    <p id="data-note"></p>
+  </section>
+</main>
+<script src="app.js" type="module"></script>
+</body>
+</html>

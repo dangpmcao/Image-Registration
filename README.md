@@ -100,6 +100,41 @@ Template này chưa được submit khi sửa code. Để resume cùng run/confi
 Checkpoint lưu optimizer, stage/step, RNG, pair manifest, cấu hình và hash hai paper
 cùng source code. `best.pt` chỉ dùng các tầng đã train, kể cả nếu dừng giữa campaign.
 
+## Benchmark hai phương pháp trên toàn bộ dataset
+
+Cấu hình từng dataset (split đánh giá, tham số Rueckert, các tầng DLIR, loss) nằm ở
+[experiments/protocol.py](experiments/protocol.py). Đây là bản điều chỉnh, không tái lập
+y nguyên paper. Ảnh 2D được xếp thành 3 lát giống nhau và đăng ký trong mặt phẳng.
+OASIS 3D và AbdomenCTCT đánh giá trên cặp `val` có nhãn (Learn2Reg giấu nhãn test).
+LungCT/NLST có TRE từ landmark/keypoint.
+
+```bash
+# Rueckert (CPU; --shard i/n để chia nhiều tiến trình)
+python -m experiments.benchmark --method rueckert --datasets all
+
+# DLIR: train 11 model rồi đánh giá, mỗi task 1 GPU (chạy từ thư mục Optimization)
+sbatch --output="$PWD/Image-Registration/results/slurm_logs/bench_%A_%a.log" \
+    Image-Registration/scripts/slurm/benchmark_dlir.sbatch "$PWD"
+# hoặc từng dataset: python train.py --architecture dlir --dataset acdc --preset auto \
+#     --run-name bench --device cuda --cache-dir results/cache
+#   rồi python -m experiments.benchmark --method dlir --datasets acdc --device cuda
+
+# Hoặc train + đánh giá tuần tự trên GPU laptop (venv .venv có torch CUDA),
+# chạy lại để tiếp tục; log ở results/dlir_logs/
+bash scripts/train_all_local.sh
+
+# Demo so sánh
+python -m demo.export
+python -m demo.serve          # mở http://127.0.0.1:8000
+```
+
+Kết quả từng cặp nằm ở `results/benchmark/<dataset>/<method>/`. Demo đọc
+`demo/web/data/` do `demo.export` tạo ra. Có thể mở thẳng một góc nhìn bằng
+`#dataset=acdc&mode=difference&plane=coronal`.
+
+Rueckert dùng bước gradient chuẩn hoá theo control point dịch nhiều nhất
+(`ffd_norm="max"`), vì chuẩn L2 trên cả lưới làm bước quá nhỏ và tối ưu dừng sớm.
+
 ## Baseline cũ
 
 B-spline FFD dùng NCC hoặc SSD, không có affine:

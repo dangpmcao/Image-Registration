@@ -275,6 +275,9 @@ class DLIR3D(nn.Module):
             frozen = not any(parameter.requires_grad for parameter in self.stages[stage_number].parameters())
             with torch.no_grad() if frozen else nullcontext():
                 residual = self.stages[stage_number](stage_fixed, stage_moving, stage_spacing)
+            if spec.get("planar"):
+                # 2D images lifted to identical slices: keep the motion in-plane.
+                residual = residual * residual.new_tensor([0.0, 1.0, 1.0])
             field_origin = tuple(-offset * step / reduced
                                  for offset, step, reduced in zip(origin, spacing, stage_spacing))
             native_residual = sample_grid(residual.permute(0, 4, 1, 2, 3), native_shape,
