@@ -49,12 +49,36 @@ def load_dlir_pair(spec: PairSpec, preset: str) -> Pair:
     if preset.startswith("sunnybrook"):
         from data.dicom_data import _sunnybrook_volume
         return _sunnybrook_volume(spec, paper_normalization=True)
-    if preset == "chest-ct":
+    if preset in ("chest-ct", "chest-ct-lung"):
         if spec.dataset not in ("lungct", "nlst2023"):
             raise ValueError("chest-ct expects lungct or nlst2023 (adaptations of the original cohort)")
         from data.nifti_data import load_pair as load_nifti
-        return load_nifti(spec, intensity_range=(-1000.0, 3095.0))
+        pair = load_nifti(spec, intensity_range=(-1000.0, 3095.0))
+        if preset == "chest-ct-lung":
+            pair = _lung_only(pair)
+        return pair
     return load_pair(spec)
+
+
+def _lung_only(pair: Pair, margin_mm: float = 8.0) -> Pair:
+    """Keep each scan's (dilated) lung mask and set everything else to air (0).
+
+    Whole-image NCC on insp/exp scans is dominated by the body outline, arms and
+    table, and rewards large non-lung shifts; the Rueckert baseline likewise
+    measures NMI only inside the fixed lung mask.
+    """
+    from dataclasses import replace
+    from scipy.ndimage import binary_dilation
+
+    if pair.fixed_mask is None or pair.moving_mask is None:
+        raise ValueError(f"chest-ct-lung needs lung masks for both scans of {pair.fixed_id}")
+    radius = [max(1, round(margin_mm / step)) for step in pair.spacing]
+    structure = np.zeros([2 * r + 1 for r in radius], bool)
+    grid = np.ogrid[tuple(slice(-r, r + 1) for r in radius)]
+    structure[sum((g / r) ** 2 for g, r in zip(grid, radius)) <= 1.0] = True
+    keep = [binary_dilation(mask, structure) for mask in (pair.fixed_mask, pair.moving_mask)]
+    return replace(pair, fixed=np.where(keep[0], pair.fixed, 0).astype(np.float32),
+                   moving=np.where(keep[1], pair.moving, 0).astype(np.float32))
 
 
 def input_grid(preset: str, input_spacing=None) -> tuple[float, float, float] | None:
@@ -162,7 +186,7 @@ def augment(fixed, moving, spacing, rng, preset: str,
         if k % 2:
             spacing = (spacing[0], spacing[2], spacing[1])
         maximum = (0, 16, 16)
-    elif preset == "chest-ct":
+    elif preset.startswith("chest-ct"):
         maximum = tuple(round(32 / step) for step in spacing)
     else:
         maximum = (0, 0, 0)

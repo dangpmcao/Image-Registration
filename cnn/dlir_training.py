@@ -50,7 +50,7 @@ def save_checkpoint(path, model, optimizer, config, stage, step, best, rng):
 def main(argv=None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dataset", choices=DATASET_FOLDERS, required=True)
-    parser.add_argument("--preset", choices=("sunnybrook-single", "sunnybrook-multi", "chest-ct",
+    parser.add_argument("--preset", choices=("sunnybrook-single", "sunnybrook-multi", "chest-ct", "chest-ct-lung",
                                              "custom", "auto"), required=True,
                         help="auto: take stages, steps, batch and similarity from experiments/protocol.py")
     parser.add_argument("--stages-config", type=Path, help="JSON list of stage specifications for custom preset")
@@ -109,7 +109,7 @@ def main(argv=None) -> None:
     elif args.preset.startswith("sunnybrook"):
         specs = sunnybrook_stage_specs(args.preset.removeprefix("sunnybrook-"))
         default_batch = [8] if len(specs) == 1 else [16, 8]
-    elif args.preset == "chest-ct":
+    elif args.preset.startswith("chest-ct"):
         specs, default_batch = nlst_stage_specs(), [16, 8, 4, 2]
     else:
         if args.stages_config is None:

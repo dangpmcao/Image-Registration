@@ -71,10 +71,12 @@ PROTOCOL = {
         "title": "Learn2Reg LungCT insp/exp", "dim": 3, "modality": "CT",
         "eval_split": "test", "monitor_split": "val", "max_eval_pairs": 40,
         "rueckert": {"final_spacing_mm": 10.0, "max_dim": 128},
-        # Only 17 training pairs with large insp/exp motion. The learned affine stage
-        # shifted these scans by ~40 mm (TRE 11 -> 24 mm), so it is dropped; the three
-        # deformable stages start from the NLST model.
-        "dlir": {"preset": "chest-ct", "skip_stages": 1, "steps": [2000, 2000, 2000],
+        # Only 17 training pairs with large insp/exp motion; lungs are ~12% of each
+        # scan. Whole-image NCC rewarded ~40 mm shifts of the body (TRE 11 -> 24 mm),
+        # so the network sees the lungs only (dilated lung masks, like the Rueckert
+        # NMI mask), the affine stage is dropped and the deformable stages start
+        # from the NLST model.
+        "dlir": {"preset": "chest-ct-lung", "skip_stages": 1, "steps": [2000, 2000, 2000],
                  "batch": [4, 2, 2], "init_from": "results/nlst2023/dlir/bench/best.pt"},
     },
     "nlst2023": {
@@ -110,8 +112,8 @@ PROTOCOL = {
         "rueckert": {"final_spacing_mm": 10.0, "max_dim": 128},
         # Multimodal: NCC is unsuitable, so DLIR is trained with Parzen NMI.
         "dlir": {"input_spacing_mm": [2, 2, 2], "batch": [4, 4], "steps": [6000, 9000],
-                 # NMI with the default 0.05 bending folded 8% of voxels; smoother field.
-                 "similarity": "nmi", "bending": 0.5,
+                 # NMI folded 8% of voxels with bending 0.05 and 6.5% with 0.5.
+                 "similarity": "nmi", "bending": 5.0,
                  "stages": [_affine([4, 4, 4]),
                             _deformable([4, 4, 4], [32, 32, 32], [3, 3, 3])]},
     },

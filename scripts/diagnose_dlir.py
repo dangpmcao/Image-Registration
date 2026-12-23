@@ -49,17 +49,19 @@ def main():
         pair = load_pair(spec)
         identity = np.zeros((*pair.fixed.shape, pair.fixed.ndim), np.float32)
         name, base = score(args.dataset, compute_metrics(pair, identity, pair.moving, surface=False)[0])
-        values = [base]
+        values, folds = [base], []
         for stage in range(checkpoint["stage"] + 1):
             output = methods.dlir(spec, pair, model, {**checkpoint, "stage": stage}, args.device)
             metrics = compute_metrics(pair, output.field, output.warped, surface=False)[0]
             values.append(score(args.dataset, metrics)[1])
+            folds.append(metrics.get("folding_percent_foreground") or 0.0)
             if stage == 0:
                 mean_disp = np.abs(output.field).reshape(-1, output.field.shape[-1]).mean(0)
         rows.append(values)
         print(f"{spec.pair_id[:40]:40s} {name}: " + "  ".join(
             f"{label}={value:.3f}" for label, value in
             zip(["identity", *[f"s{i}" for i in range(len(values) - 1)]], values))
+            + f"   fold%=" + "/".join(f"{f:.2f}" for f in folds)
             + f"   |stage0 disp| (z,y,x vox)={np.round(mean_disp, 2).tolist()}")
     means = np.mean(np.asarray(rows, float), axis=0)
     print("mean".ljust(40), " ".join(f"{v:.3f}" for v in means))
