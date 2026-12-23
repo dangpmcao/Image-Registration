@@ -13,6 +13,7 @@
 #   RUECKERT_SHARDS=4    parallel CPU processes for Rueckert (0 = skip Rueckert)
 #   RUECKERT_THREADS=4   threads per Rueckert process
 #   PYTHON=.venv/bin/python
+#   TRAIN_ARGS="..."     extra train.py options, e.g. "--bending 1.0"
 #
 # Rerun at any time: trained models (results/<ds>/dlir/bench/DONE) and finished
 # pairs (results/benchmark/<ds>/<method>/*.json) are skipped; interrupted training
@@ -46,7 +47,7 @@ print('torch', torch.__version__, '|', torch.cuda.device_count(), 'GPUs visible'
 train() {  # train <dataset> <log> [extra args]
     local dataset=$1 log=$2; shift 2
     "$PYTHON" -u scripts/gpu_cap.py train.py --architecture dlir --dataset "$dataset" \
-        --preset auto --run-name "$RUN_NAME" --device cuda --cache-dir results/cache "$@" >> "$log" 2>&1
+        --preset auto --run-name "$RUN_NAME" --device cuda --cache-dir results/cache ${TRAIN_ARGS:-} "$@" >> "$log" 2>&1
 }
 
 gpu_worker() {  # gpu_worker <gpu id>
