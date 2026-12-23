@@ -1,0 +1,42 @@
+Started 2026-12-23 00:30:38 on GPUs [0 1], cap 5 GB each
+torch 2.6.0+cu124 | 4 GPUs visible
+Rueckert: 4 CPU shards running
+[gpu0] nlst2023: training (2026-12-23 00:30:39)
+[gpu1] oasis_3d: training (2026-12-23 00:31:09)
+[gpu1] oasis_3d: evaluating (2026-12-23 00:56:46)
+[gpu1] oasis_3d: done (2026-12-23 00:58:05)
+[gpu1] lungct: training (2026-12-23 00:58:05)
+[gpu1] lungct: evaluating (2026-12-23 01:41:15)
+[gpu1] lungct: done (2026-12-23 01:42:02)
+[gpu1] abdomenctct: training (2026-12-23 01:42:02)
+[gpu0] nlst2023: evaluating (2026-12-23 01:52:00)
+[gpu0] nlst2023: done (2026-12-23 01:54:10)
+[gpu0] sunnybrook: training (2026-12-23 01:54:10)
+[gpu1] abdomenctct: evaluating (2026-12-23 02:06:30)
+[gpu1] abdomenctct: done (2026-12-23 02:08:40)
+[gpu1] ixi: training (2026-12-23 02:08:41)
+[gpu0] sunnybrook: evaluating (2026-12-23 02:24:28)
+[gpu0] sunnybrook: done (2026-12-23 02:24:51)
+[gpu0] acdc: training (2026-12-23 02:24:51)
+[gpu1] ixi: evaluating (2026-12-23 02:31:58)
+[gpu1] ixi: done (2026-12-23 02:34:40)
+[gpu1] oasis_2d: training (2026-12-23 02:34:40)
+[gpu0] acdc: evaluating (2026-12-23 02:49:21)
+[gpu0] acdc: done (2026-12-23 02:49:36)
+[gpu0] sunnybrook_2d: training (2026-12-23 02:49:36)
+[gpu1] oasis_2d: evaluating (2026-12-23 02:56:12)
+[gpu1] oasis_2d: done (2026-12-23 02:56:17)
+[gpu1] tcia_breast_nact: training (2026-12-23 02:56:17)
+[gpu0] sunnybrook_2d: evaluating (2026-12-23 03:11:48)
+[gpu0] sunnybrook_2d: done (2026-12-23 03:11:56)
+[gpu0] mnist: training (2026-12-23 03:11:56)
+[gpu1] tcia_breast_nact: evaluating (2026-12-23 03:13:30)
+[gpu1] tcia_breast_nact: done (2026-12-23 03:14:31)
+[gpu1] queue empty (2026-12-23 03:14:31)
+[gpu0] mnist: evaluating (2026-12-23 03:22:17)
+[gpu0] mnist: done (2026-12-23 03:22:21)
+[gpu0] queue empty (2026-12-23 03:22:21)
+Finished 2026-12-23 03:22:21.
+Errors:
+  none
+Refresh the demo: .venv/bin/python -m demo.export
