@@ -62,7 +62,8 @@ def main(argv=None) -> None:
     parser.add_argument("--batch-size", type=int, nargs="+", help="Logical batch size per stage")
     parser.add_argument("--learning-rate", type=float, default=1e-4,
                         help="Explicit implementation choice; the paper does not specify Adam's LR")
-    parser.add_argument("--bending", type=float, default=0.05)
+    parser.add_argument("--bending", type=float,
+                        help="Bending-energy weight (default: protocol value, else 0.05)")
     parser.add_argument("--similarity", choices=("ncc", "nmi"))
     parser.add_argument("--monitor-split", choices=("train", "val", "test"), default="val",
                         help="Split for validation loss; never the reported evaluation split")
@@ -79,12 +80,12 @@ def main(argv=None) -> None:
     if Path(args.run_name).name != args.run_name or args.run_name in (".", ".."):
         parser.error("--run-name must be a single directory name")
     if (args.val_every < 1 or args.val_pairs < 1 or args.learning_rate <= 0
-            or not np.isfinite(args.learning_rate) or args.bending < 0 or not np.isfinite(args.bending)
+            or not np.isfinite(args.learning_rate) or (args.bending is not None and (args.bending < 0 or not np.isfinite(args.bending)))
             or (args.crop_shape is not None and min(args.crop_shape) < 6)):
         parser.error("invalid training settings; crops must have sides >= 6")
     if args.device == "cuda" and not torch.cuda.is_available():
         parser.error("CUDA requested but unavailable; use a scheduler-assigned GPU")
-    input_spacing, similarity = None, args.similarity or "ncc"
+    input_spacing, similarity, settings = None, args.similarity or "ncc", {}
     if args.preset == "auto":
         from experiments.protocol import dlir_settings
         settings = dlir_settings(args.dataset)
@@ -95,10 +96,14 @@ def main(argv=None) -> None:
         input_spacing = settings.get("input_spacing_mm")
         args.steps_per_stage = args.steps_per_stage or settings.get("steps")
         args.batch_size = args.batch_size or settings.get("batch")
+        if args.bending is None:
+            args.bending = settings.get("bending")
         if args.init_from is None and settings.get("init_from"):
             args.init_from = Path(settings["init_from"])
         if args.preset == "auto":
             specs, default_batch = settings["stages"], [4] * len(settings["stages"])
+    if args.bending is None:
+        args.bending = 0.05
     if args.preset == "auto":
         pass
     elif args.preset.startswith("sunnybrook"):
@@ -111,6 +116,10 @@ def main(argv=None) -> None:
             parser.error("--preset custom requires --stages-config")
         specs = json.loads(args.stages_config.read_text())
         default_batch = [1] * len(specs)
+    skip = int(settings.get("skip_stages", 0))
+    if skip:
+        # e.g. chest-ct without its affine stage: keep only the deformable stages.
+        specs, default_batch = specs[skip:], default_batch[skip:]
 
     def expand(values, name):
         if len(values) == 1:
@@ -165,9 +174,19 @@ def main(argv=None) -> None:
     model = DLIR3D(specs).to(device)
     if args.init_from is not None and not args.resume:
         initial = torch.load(args.init_from, map_location=device, weights_only=True)
-        if initial["config"].get("stage_specs") != specs:
+        source_specs = initial["config"].get("stage_specs")
+        offset = len(source_specs) - len(specs)
+        if offset < 0 or source_specs[offset:] != specs:
             parser.error("--init-from checkpoint has different stages")
-        model.load_state_dict(initial["model"])
+        state = {}
+        for key, value in initial["model"].items():
+            if key.startswith("stages."):
+                index, rest = key[len("stages."):].split(".", 1)
+                if int(index) < offset:
+                    continue
+                key = f"stages.{int(index) - offset}.{rest}"
+            state[key] = value
+        model.load_state_dict(state)
         print(f"Initialized from {args.init_from}", flush=True)
     resume = None
     if args.resume:

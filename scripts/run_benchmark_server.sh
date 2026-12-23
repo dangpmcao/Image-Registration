@@ -34,7 +34,7 @@ RUN_NAME=${RUN_NAME:-bench}
 EVAL_ARGS=()
 [[ $RUN_NAME != bench ]] && EVAL_ARGS=(--overwrite)
 
-CLAIMS=results/.dlir_claims
+CLAIMS="results/.dlir_claims_$RUN_NAME"
 rm -rf "$CLAIMS"
 mkdir -p "$CLAIMS" results/dlir_logs results/benchmark/logs
 echo "Started $(date '+%F %T') run=$RUN_NAME on GPU workers [$GPUS], cap ${GPU_MEM_GB} GB each"
