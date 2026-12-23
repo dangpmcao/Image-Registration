@@ -40,7 +40,7 @@ PROTOCOL = {
         "title": "OASIS brain (2D slice)", "dim": 2, "modality": "T1 MRI",
         "eval_split": "test", "monitor_split": "val", "max_eval_pairs": 40,
         "rueckert": {"final_spacing_mm": 5.0, "max_dim": 192},
-        "dlir": {"input_spacing_mm": [1, 1, 1], "batch": [8, 8], "steps": [3000, 3000],
+        "dlir": {"input_spacing_mm": [1, 1, 1], "batch": [8, 8], "steps": [9000, 9000],
                  "stages": _planar(_deformable([1, 2, 2], [1, 16, 16], [0, 3, 3]),
                                    _deformable([1, 1, 1], [1, 8, 8], [0, 3, 3]))},
     },
@@ -71,20 +71,22 @@ PROTOCOL = {
         "title": "Learn2Reg LungCT insp/exp", "dim": 3, "modality": "CT",
         "eval_split": "test", "monitor_split": "val", "max_eval_pairs": 40,
         "rueckert": {"final_spacing_mm": 10.0, "max_dim": 128},
-        "dlir": {"preset": "chest-ct", "steps": [1000, 2000, 2000, 2000], "batch": [4, 4, 2, 2]},
+        # Only 17 training pairs with large insp/exp motion: start from the NLST model.
+        "dlir": {"preset": "chest-ct", "steps": [1000, 2000, 2000, 2000], "batch": [4, 4, 2, 2],
+                 "init_from": "results/nlst2023/dlir/bench/best.pt"},
     },
     "nlst2023": {
         "title": "Learn2Reg NLST follow-up", "dim": 3, "modality": "CT",
         "eval_split": "test", "monitor_split": "val", "max_eval_pairs": 40,
         "rueckert": {"final_spacing_mm": 10.0, "max_dim": 128},
-        "dlir": {"preset": "chest-ct", "steps": [1500, 3000, 3000, 3000], "batch": [4, 4, 2, 2]},
+        "dlir": {"preset": "chest-ct", "steps": [3000, 6000, 6000, 6000], "batch": [4, 4, 2, 2]},
     },
     "oasis_3d": {
         "title": "Learn2Reg OASIS brain (3D)", "dim": 3, "modality": "T1 MRI",
         # Learn2Reg withholds test labels, so the labelled validation pairs are evaluated.
         "eval_split": "val", "monitor_split": "test", "max_eval_pairs": 40,
         "rueckert": {"final_spacing_mm": 6.0, "max_dim": 128},
-        "dlir": {"input_spacing_mm": [2, 2, 2], "batch": [4, 4, 4], "steps": [3000, 3000, 3000],
+        "dlir": {"input_spacing_mm": [2, 2, 2], "batch": [4, 4, 4], "steps": [9000, 9000, 9000],
                  "stages": [_deformable([4, 4, 4], [32, 32, 32], [3, 3, 3]),
                             _deformable([2, 2, 2], [16, 16, 16], [3, 3, 3]),
                             _deformable([2, 2, 2], [8, 8, 8], [2, 2, 2])]},
@@ -94,7 +96,7 @@ PROTOCOL = {
         "eval_split": "val", "monitor_split": "test", "max_eval_pairs": 45,
         "rueckert": {"final_spacing_mm": 10.0, "max_dim": 128},
         # All ordered pairs of the training images (DLIR needs no labels); 3 mm grid.
-        "dlir": {"input_spacing_mm": [3, 3, 3], "batch": [4, 4, 4], "steps": [2000, 2000, 2000],
+        "dlir": {"input_spacing_mm": [3, 3, 3], "batch": [4, 4, 4], "steps": [6000, 6000, 6000],
                  "all_pairs": True,
                  "stages": [_affine([6, 6, 6]),
                             _deformable([6, 6, 6], [48, 48, 48], [3, 3, 3]),
@@ -105,7 +107,7 @@ PROTOCOL = {
         "eval_split": "test", "monitor_split": "val", "max_eval_pairs": 40,
         "rueckert": {"final_spacing_mm": 10.0, "max_dim": 128},
         # Multimodal: NCC is unsuitable, so DLIR is trained with Parzen NMI.
-        "dlir": {"input_spacing_mm": [2, 2, 2], "batch": [4, 4], "steps": [2000, 3000],
+        "dlir": {"input_spacing_mm": [2, 2, 2], "batch": [4, 4], "steps": [6000, 9000],
                  "similarity": "nmi",
                  "stages": [_affine([4, 4, 4]),
                             _deformable([4, 4, 4], [32, 32, 32], [3, 3, 3])]},

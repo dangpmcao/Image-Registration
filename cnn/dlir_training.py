@@ -73,6 +73,8 @@ def main(argv=None) -> None:
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
     parser.add_argument("--resume", action="store_true")
+    parser.add_argument("--init-from", type=Path,
+                        help="Start from the weights of another DLIR checkpoint with the same stages")
     args = parser.parse_args(argv)
     if Path(args.run_name).name != args.run_name or args.run_name in (".", ".."):
         parser.error("--run-name must be a single directory name")
@@ -93,6 +95,8 @@ def main(argv=None) -> None:
         input_spacing = settings.get("input_spacing_mm")
         args.steps_per_stage = args.steps_per_stage or settings.get("steps")
         args.batch_size = args.batch_size or settings.get("batch")
+        if args.init_from is None and settings.get("init_from"):
+            args.init_from = Path(settings["init_from"])
         if args.preset == "auto":
             specs, default_batch = settings["stages"], [4] * len(settings["stages"])
     if args.preset == "auto":
@@ -138,6 +142,9 @@ def main(argv=None) -> None:
               "learning_rate": args.learning_rate, "bending": args.bending,
               "similarity": similarity, "input_spacing_mm": input_spacing,
               "monitor_split": args.monitor_split,
+              "init_from": (None if args.init_from is None else
+                            {"path": str(args.init_from),
+                             "sha256": hashlib.sha256(args.init_from.read_bytes()).hexdigest()}),
               "crop_shape": args.crop_shape, "val_every": args.val_every,
               "pair_manifest_sha256": hashlib.sha256(manifest_text.encode()).hexdigest(),
               "paper_sha256": paper_hashes,
@@ -156,6 +163,12 @@ def main(argv=None) -> None:
     torch.manual_seed(args.seed)
     rng = np.random.default_rng(args.seed)
     model = DLIR3D(specs).to(device)
+    if args.init_from is not None and not args.resume:
+        initial = torch.load(args.init_from, map_location=device, weights_only=True)
+        if initial["config"].get("stage_specs") != specs:
+            parser.error("--init-from checkpoint has different stages")
+        model.load_state_dict(initial["model"])
+        print(f"Initialized from {args.init_from}", flush=True)
     resume = None
     if args.resume:
         resume = torch.load(run / "last.pt", map_location=device, weights_only=True)
