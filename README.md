@@ -228,7 +228,7 @@ Not directly. Each model works only on the dataset it was trained on. For your o
 
 ## 4. Web demo
 
-The web demo shows both methods side by side: scores for each dataset, and individual image pairs with the deformation grid. The images cannot be included in the repo because of the data terms, so you create the demo data on your own computer. Finish sections 2 and 3 first.
+The web demo explains both methods and shows their results side by side. You choose a dataset, look at an image pair, watch it bend, and compare the scores. The images cannot be included in the repo because of the data terms, so you create the demo data on your own computer. Finish sections 2 and 3 first.
 
 **Step 1.** Run both methods on the first 6 pairs of all 11 datasets:
 
@@ -237,7 +237,7 @@ python -m experiments.benchmark --method rueckert --datasets all --max-pairs 6
 python -m experiments.benchmark --method dlir --datasets all --max-pairs 6 --run-name final --device cpu
 ```
 
-The Rueckert command is the slow one: expect one to several hours in total. On a laptop CPU, it takes seconds per pair on the 2D datasets and up to several minutes per pair on the large 3D ones. To see the demo sooner, use `--max-pairs 1`.
+The Rueckert command is the slow one: expect one to several hours in total. On a laptop CPU, it takes up to about a minute per pair on the 2D and heart datasets, and several minutes per pair on the large 3D ones. To see the demo sooner, use `--max-pairs 1`.
 
 **Step 2.** Prepare the demo data and open the demo:
 
@@ -252,16 +252,16 @@ Your browser opens http://127.0.0.1:8000. Press `Ctrl+C` in the terminal to stop
 
 - Scores will differ from the results table because only 6 pairs are used. Remove `--max-pairs 6` to run them all.
 - To add datasets or pairs later, repeat both steps. Finished pairs are skipped.
-- Datasets you have not run appear as "Not scored yet".
+- Datasets you have not run are marked "not scored yet" and cannot be selected.
 
-Under **Inspect a pair** you can switch between four views:
+Under **How well it matches the fixed image** you can switch between four views:
 
 | View | What it shows |
 |---|---|
-| Images | The image after registration |
-| Difference to fixed | Where the images still disagree. Brighter means a larger difference |
-| Checkerboard | Alternating tiles from both images. Edges should continue smoothly across tiles |
-| Volume change | Where tissue shrinks or grows. Red marks folding |
+| Color overlay | The fixed image in blue and the bent image in orange. Gray means they match |
+| Difference to fixed | Where the images still disagree. Black means no difference, brighter means a larger one |
+| Checkerboard | Alternating tiles from both images. Edges should continue smoothly from tile to tile |
+| Volume change | Pink was stretched and green was squeezed. Red marks folding, which real tissue cannot do |
 
 ## 5. Train from scratch
 
