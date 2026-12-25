@@ -28,6 +28,8 @@ PRIMARY = {
     "tcia_breast_nact": ("ncc", "Correlation (NCC)", "", True),
 }
 DEFAULT_PRIMARY = ("dice", "Label overlap (Dice)", "", True)
+# Array axis cut by the demo's opening view; axis 1 (coronal) shows breathing motion best.
+VIEW_AXIS = {"lungct": 1, "nlst2023": 1, "abdomenctct": 1}
 
 
 def primary_values(dataset: str, metrics: dict):
@@ -73,6 +75,21 @@ def hd95ish(record: dict):
 def write_volume(path: Path, array: np.ndarray) -> list[int]:
     np.ascontiguousarray(array).astype(array.dtype.newbyteorder("<"), copy=False).tofile(path)
     return list(array.shape)
+
+
+def export_thumbnail(source: Path, target: Path, axis: int) -> dict:
+    """Fixed-image slice for the dataset picker: most labelled slice, else the middle one."""
+    with np.load(source / "base.npz") as data:
+        fixed, labels = data["fixed"], data["fixed_seg"]
+        spacing = [float(v) for v in data["spacing"]]
+    if fixed.ndim == 3:
+        index = fixed.shape[axis] // 2
+        if labels.size:
+            others = tuple(a for a in range(3) if a != axis)
+            index = int(np.argmax(np.count_nonzero(labels, axis=others)))
+        fixed = fixed.take(index, axis=axis)
+        spacing = [v for a, v in enumerate(spacing) if a != axis]
+    return {"shape": write_volume(target, fixed), "spacing": spacing}
 
 
 def export_pair(source: Path, target: Path, dataset: str, records: dict) -> dict | None:
@@ -160,7 +177,8 @@ def main(argv=None) -> None:
         summary["dlir_wins"] = sum(1 for r in both if sign * (r["dlir"]["primary_after"]
                                                              - r["rueckert"]["primary_after"]) > 0)
         summary["paired"] = len(both)
-        viz = []
+        viz, thumbnail = [], None
+        view_axis = VIEW_AXIS.get(dataset, 0)
         viz_root = args.benchmark / dataset / "viz"
         for folder in sorted(viz_root.iterdir()) if viz_root.is_dir() else []:
             pair_id = next((pid for pid in pair_ids
@@ -169,12 +187,15 @@ def main(argv=None) -> None:
             meta = export_pair(folder, args.out / dataset / folder.name, dataset, records)
             if meta and meta["methods"]:
                 viz.append({"folder": folder.name, "pair_id": pair_id})
+                if thumbnail is None:
+                    thumbnail = export_thumbnail(folder, args.out / dataset / "thumb.u8", view_axis)
         dlir = dlir_settings(dataset)
         index["datasets"].append({
             "id": dataset, "title": protocol["title"], "dim": protocol["dim"],
             "modality": protocol["modality"], "split": protocol["eval_split"],
             "primary": {"key": key, "label": label, "unit": unit, "higher_is_better": higher},
             "summary": summary, "pairs": rows, "viz": viz,
+            "view_axis": view_axis, "thumbnail": thumbnail,
             "settings": {"rueckert": rueckert_settings(dataset),
                          "dlir": {"preset": dlir["preset"], "similarity": dlir["similarity"],
                                   "stages": len(dlir.get("stages", [])) or None}}})

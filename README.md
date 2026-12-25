@@ -13,7 +13,7 @@ Both methods are evaluated on the same image pairs. Settings were adapted to eac
 
 **Contents:** [Results](#results) · [1. Install](#1-install) · [2. Download data](#2-download-data) · [3. Use the trained models](#3-use-the-trained-models) · [4. Web demo](#4-web-demo) · [5. Train from scratch](#5-train-from-scratch) · [Troubleshooting](#troubleshooting)
 
-**New here?** Follow sections 1 to 4 in order, using only the two small datasets `mnist` and `acdc`. You do not need a GPU.
+**New here?** Follow sections 1 to 4 in order. The commands run on **all 11 datasets**, and you do not need a GPU. To work with fewer datasets, replace `all` with their names in any command, for example `mnist acdc`.
 
 ## Results
 
@@ -110,13 +110,19 @@ To use an NVIDIA GPU, install the CUDA build of PyTorch by following the [offici
 
 ## 2. Download data
 
-You do not need every dataset. **Start with `mnist` and `acdc`** (about 180 MB), which are enough for sections 3 and 4:
+Download all the data with one command (about 27 GB to download; keep about 50 GB of disk space free, because archives are unpacked):
+
+```bash
+bash scripts/download_datasets.sh all
+```
+
+On Windows, run this command in **Git Bash**. It is safe to run again: finished datasets are skipped and partial downloads continue.
+
+Short on disk space or time? Give the names you want instead of `all`, for example:
 
 ```bash
 bash scripts/download_datasets.sh mnist acdc
 ```
-
-On Windows, run this command in **Git Bash**. It is safe to run again: finished datasets are skipped and partial downloads continue. To download everything (about 27 GB), use `all` instead of the names.
 
 The script puts the data in a `dataset/` folder **next to** the repo, not inside it:
 
@@ -126,8 +132,10 @@ your-folder/
 └── dataset/                # created by the script
     ├── mnist/
     ├── acdc/
-    └── ...
+    └── ...                 # 10 folders in total
 ```
+
+The 11 datasets come from 10 downloads, because `sunnybrook` contains two of them.
 
 | Name | Content | Size |
 |---|---|---|
@@ -148,7 +156,7 @@ No account is needed. The data is public, but each dataset has its own terms of 
 
 The trained DLIR models (*checkpoints*) come in one file, `dlir_checkpoints.tar.gz`. It is **shared separately and is not in this repo**. It contains 11 models, one per dataset.
 
-Don't have the file? You can still run Rueckert, which needs no training (see [below](#run-rueckert-on-one-pair)), or [train DLIR yourself](#5-train-from-scratch).
+Don't have the file? You can still run Rueckert, which needs no training (see [below](#run-rueckert)), or [train DLIR yourself](#5-train-from-scratch).
 
 **Step 1.** Put the file in the `Image-Registration` folder and unpack it into `results/`:
 
@@ -166,11 +174,23 @@ results/
 └── ...                         # 11 datasets in total
 ```
 
-**Step 2.** Register one image pair:
+**Step 2.** Register one image pair. Choose the line for your dataset:
 
 ```bash
-python run_demo.py --dataset acdc --method dlir --split test --checkpoint results/acdc/dlir/final/best.pt
+python run_demo.py --method dlir --split test --dataset mnist            --checkpoint results/mnist/dlir/final/best.pt
+python run_demo.py --method dlir --split test --dataset oasis_2d         --checkpoint results/oasis_2d/dlir/final/best.pt
+python run_demo.py --method dlir --split test --dataset sunnybrook_2d    --checkpoint results/sunnybrook_2d/dlir/final/best.pt
+python run_demo.py --method dlir --split test --dataset acdc             --checkpoint results/acdc/dlir/final/best.pt
+python run_demo.py --method dlir --split test --dataset sunnybrook       --checkpoint results/sunnybrook/dlir/final/best.pt
+python run_demo.py --method dlir --split test --dataset lungct           --checkpoint results/lungct/dlir/final/best.pt
+python run_demo.py --method dlir --split test --dataset nlst2023         --checkpoint results/nlst2023/dlir/final/best.pt
+python run_demo.py --method dlir --split test --dataset ixi              --checkpoint results/ixi/dlir/final/best.pt
+python run_demo.py --method dlir --split test --dataset tcia_breast_nact --checkpoint results/tcia_breast_nact/dlir/final/best.pt
+python run_demo.py --method dlir --split val  --dataset oasis_3d         --checkpoint results/oasis_3d/dlir/final/best.pt
+python run_demo.py --method dlir --split val  --dataset abdomenctct      --checkpoint results/abdomenctct/dlir/final/best.pt
 ```
+
+The last two use `val` because their test labels are not public.
 
 The command prints the scores and, on the last line, the folder where it saved the results:
 
@@ -180,24 +200,27 @@ The command prints the scores and, on the last line, the folder where it saved t
 
 Add `--pair-index 1` to try another pair.
 
-**Step 3.** Score the whole evaluation set:
+**Step 3.** Score DLIR on every evaluation pair of all 11 datasets:
 
 ```bash
-python -m experiments.benchmark --method dlir --datasets acdc --run-name final --device cpu
+python -m experiments.benchmark --method dlir --datasets all --run-name final --device cpu
 python scripts/summarize.py
 ```
 
-The DLIR Dice for ACDC should be close to 0.801, as in the results table. The Rueckert column stays empty until you run Rueckert. With a GPU, use `--device cuda`.
+The DLIR scores should be close to the results table. For example, ACDC should reach a Dice of about 0.801. The Rueckert column stays empty until you run Rueckert. With a GPU, use `--device cuda`.
 
 `--run-name final` tells the program to use the models you just unpacked. Do not leave it out.
 
-### Run Rueckert on one pair
+### Run Rueckert
+
+Rueckert needs no checkpoint and runs on the CPU. This scores it on every evaluation pair of all 11 datasets:
 
 ```bash
-python run_demo.py --dataset acdc --method rueckert --split test
+python -m experiments.benchmark --method rueckert --datasets all
+python scripts/summarize.py
 ```
 
-This command supports the 3D datasets only. For the 2D ones, use the benchmark command in section 4.
+The full run takes about 5 hours at the speeds in the results section, and can take several times longer on a laptop. You can stop it at any time and run the same command again: finished pairs are kept. For a quick try, add `--max-pairs 1`.
 
 ### Can I use my own images?
 
@@ -207,14 +230,14 @@ Not directly. Each model works only on the dataset it was trained on. For your o
 
 The web demo shows both methods side by side: scores for each dataset, and individual image pairs with the deformation grid. The images cannot be included in the repo because of the data terms, so you create the demo data on your own computer. Finish sections 2 and 3 first.
 
-**Step 1.** Run both methods on the first 6 pairs of each dataset:
+**Step 1.** Run both methods on the first 6 pairs of all 11 datasets:
 
 ```bash
-python -m experiments.benchmark --method rueckert --datasets mnist acdc --max-pairs 6
-python -m experiments.benchmark --method dlir --datasets mnist acdc --max-pairs 6 --run-name final --device cpu
+python -m experiments.benchmark --method rueckert --datasets all --max-pairs 6
+python -m experiments.benchmark --method dlir --datasets all --max-pairs 6 --run-name final --device cpu
 ```
 
-On a laptop CPU, Rueckert takes about 7 seconds per MNIST pair and 30–45 seconds per ACDC pair. DLIR takes about 1 second per pair.
+The Rueckert command is the slow one: expect one to several hours in total. On a laptop CPU, it takes seconds per pair on the 2D datasets and up to several minutes per pair on the large 3D ones. To see the demo sooner, use `--max-pairs 1`.
 
 **Step 2.** Prepare the demo data and open the demo:
 
@@ -228,7 +251,7 @@ Your browser opens http://127.0.0.1:8000. Press `Ctrl+C` in the terminal to stop
 **Good to know**
 
 - Scores will differ from the results table because only 6 pairs are used. Remove `--max-pairs 6` to run them all.
-- To add a dataset, download it, add its name after `--datasets`, and repeat both steps. Finished pairs are skipped. Large 3D datasets take several minutes per pair with Rueckert.
+- To add datasets or pairs later, repeat both steps. Finished pairs are skipped.
 - Datasets you have not run appear as "Not scored yet".
 
 Under **Inspect a pair** you can switch between four views:
@@ -244,7 +267,21 @@ Under **Inspect a pair** you can switch between four views:
 
 You need an NVIDIA GPU and the CUDA build of PyTorch. Skip this section if you use the trained models.
 
-**One dataset:** train, then evaluate.
+**All 11 datasets, both methods** (Linux or Git Bash). This trains DLIR on the GPU, runs Rueckert on the CPU, and evaluates both:
+
+```bash
+bash scripts/run_benchmark.sh
+```
+
+If it stops, run it again: it continues where it left off. More options, such as using several GPUs, are described at the top of the script. To see the scores, run `python scripts/summarize.py`.
+
+To run only some datasets:
+
+```bash
+DATASETS="mnist acdc" bash scripts/run_benchmark.sh
+```
+
+**One dataset, step by step.** Replace `acdc` with any dataset name from the table in section 2, or `sunnybrook_2d`:
 
 ```bash
 python train.py --architecture dlir --dataset acdc --preset auto --run-name bench --device cuda --cache-dir results/cache
@@ -253,13 +290,7 @@ python -m experiments.benchmark --method dlir --datasets acdc --run-name bench -
 
 - `--preset auto` uses the settings for that dataset in [experiments/protocol.py](experiments/protocol.py).
 - If training stops early, run the same command again with `--resume` added.
-- `lungct` starts from the `nlst2023` model, so train `nlst2023` with `--run-name bench` first.
-
-**Several datasets, both methods** (Linux or Git Bash). More options are described at the top of the script:
-
-```bash
-DATASETS="mnist acdc" bash scripts/run_benchmark.sh
-```
+- `lungct` starts from the `nlst2023` model, so train `nlst2023` with `--run-name bench` first. The script above already does this in the right order when it uses one GPU worker (the default).
 
 **Settings from the DLIR paper** (Sunnybrook, fold 1 of 3):
 
@@ -271,7 +302,7 @@ python train.py --architecture dlir --dataset sunnybrook --preset sunnybrook-mul
 
 | Message or problem | What to do |
 |---|---|
-| `Dataset is absent: ...` | Download that dataset, and check that `dataset/` is next to the repo folder, not inside it |
+| `Dataset is absent: ...` | `all` needs every dataset. Download the missing one, or list only the datasets you have after `--datasets`. Also check that `dataset/` is next to the repo folder, not inside it |
 | `skipped: no checkpoint at ...` | Add `--run-name final`, and check that the checkpoints were unpacked into `results/` |
 | `No demo data yet` | Run `python -m demo.export` first |
 | Results do not change when you run again | Finished pairs are skipped. Add `--overwrite` |

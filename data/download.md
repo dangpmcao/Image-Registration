@@ -3,8 +3,10 @@
 The easiest way is the download script (see the [README](../README.md#2-download-data)):
 
 ```bash
-bash scripts/download_datasets.sh mnist acdc
+bash scripts/download_datasets.sh all
 ```
+
+To download only some datasets, replace `all` with their names, for example `mnist acdc`.
 
 Use this page only if the script does not work:
 
