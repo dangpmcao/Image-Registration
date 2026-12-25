@@ -1,47 +1,85 @@
-# Image Registration: Rueckert 1999 và DLIR trên 11 bộ dữ liệu y tế
+# Medical Image Registration: Rueckert 1999 vs DLIR
 
-Đăng ký ảnh (image registration) là tìm phép biến dạng đưa ảnh *moving* khớp lên ảnh *fixed*. Repo này cài đặt và so sánh hai phương pháp:
+Image registration means finding how to bend one image (the *moving* image) so that it lines up with another (the *fixed* image). For example, it can align two scans of the same heart taken at different moments.
 
-- **Rueckert 1999**: B-spline free-form deformation, tối ưu lại từ đầu cho từng cặp ảnh.
-- **DLIR (de Vos 2019)**: mạng CNN train một lần không cần nhãn, sau đó dự đoán biến dạng ngay cho cặp mới.
+This repo implements two methods and compares them on 11 datasets (ten medical, plus MNIST digits):
 
-Cả hai chạy trên cùng các cặp ảnh của 11 bộ dữ liệu. Tham số được chỉnh cho từng bộ, nên đây **không phải bản tái lập số liệu gốc** của hai paper; xem [paper/IMPLEMENTATION.md](paper/IMPLEMENTATION.md).
+| Method | How it works | Speed on a new pair |
+|---|---|---|
+| **Rueckert 1999** | Moves a grid of control points step by step until the images match. Starts from zero for every pair. No training. | Seconds to minutes |
+| **DLIR** (de Vos 2019) | A neural network learns from many image pairs, without labels. It then predicts the deformation directly. | Milliseconds on a GPU |
 
-**Mục lục:** [Kết quả](#kết-quả) · [Cài đặt](#1-cài-đặt) · [Tải dữ liệu](#2-tải-dữ-liệu) · [Dùng checkpoint](#3-dùng-checkpoint-dlir) · [Web demo](#4-chạy-web-demo) · [Train lại](#5-train-lại-từ-đầu) · [Lỗi thường gặp](#lỗi-thường-gặp)
+Both methods are evaluated on the same image pairs. Settings were adapted to each dataset, so the numbers below **do not reproduce the results in the original papers**. The differences are listed in [paper/IMPLEMENTATION.md](paper/IMPLEMENTATION.md).
 
-## Kết quả
+**Contents:** [Results](#results) · [1. Install](#1-install) · [2. Download data](#2-download-data) · [3. Use the trained models](#3-use-the-trained-models) · [4. Web demo](#4-web-demo) · [5. Train from scratch](#5-train-from-scratch) · [Troubleshooting](#troubleshooting)
 
-Trung bình trên các cặp đánh giá. In đậm là phương pháp có trung bình tốt hơn; R là Rueckert, D là DLIR.
+**New here?** Follow sections 1 to 4 in order, using only the two small datasets `mnist` and `acdc`. You do not need a GPU.
 
-| Dataset | Số cặp | Chỉ số | Trước | Rueckert | DLIR | DLIR thắng | Gập % (R / D) | Thời gian mỗi cặp (R / D) |
-|---|---|---|---|---|---|---|---|---|
-| MNIST (dịch chuyển tổng hợp) | 100 | Sai số trường, mm ↓ | 2.46 | 0.96 | **0.38** | 49/100 | 0.00 / 0.00 | 1.3 s / 9 ms |
-| Sunnybrook 2D | 40 | Dice ↑ | 0.882 | 0.950 | **0.958** | 25/40 | 0.00 / 0.01 | 23.5 s / 14 ms |
-| ACDC | 23 | Dice ↑ | 0.586 | 0.714 | **0.801** | 20/23 | 0.00 / 0.08 | 10.3 s / 25 ms |
-| Sunnybrook 3D | 15 | Dice ↑ | 0.698 | 0.846 | **0.883** | 7/15 | 0.00 / 0.02 | 12.8 s / 28 ms |
-| OASIS 2D | 31 | Dice ↑ | 0.548 | **0.725** | 0.658 | 0/31 | 2.02 / 0.55 | 11.6 s / 13 ms |
-| OASIS 3D | 19 | Dice ↑ | 0.572 | **0.772** | 0.669 | 0/19 | 1.90 / 0.02 | 84.8 s / 32 ms |
-| LungCT | 9 | TRE, mm ↓ | 11.18 | **4.59** | 10.78 | 0/9 | 0.14 / 0.07 | 143.8 s / 62 ms |
-| NLST2023 | 30 | TRE, mm ↓ | 9.09 | **2.10** | 5.82 | 2/30 | 0.05 / 0.05 | 149.5 s / 54 ms |
-| AbdomenCTCT | 45 | Dice ↑ | 0.252 | **0.367** | 0.238 | 1/45 | 2.19 / 5.57 | 66.4 s / 26 ms |
-| IXI (T1↔T2) | 40 | NMI ↑ | 1.086 | **1.116** | 1.094 | 0/40 | 0.26 / 0.00 | 102.4 s / 40 ms |
-| Breast DCE-MRI | 10 | NCC ↑ | 0.845 | **0.915** | 0.890 | 1/10 | 0.20 / 0.73 | 37.7 s / 52 ms |
+## Results
 
-- **DLIR có trung bình tốt hơn trên ảnh tim và MNIST**, rõ nhất là ACDC. Trên MNIST và Sunnybrook 3D nó chỉ thắng khoảng một nửa số cặp, nên hai kết quả này không cho thấy DLIR vượt trội.
-- **Rueckert tốt hơn trên bảy bộ còn lại** (não, phổi, bụng, vú).
-- **DLIR nhanh hơn nhiều khi áp dụng**: vài chục mili giây trên GPU, còn Rueckert mất 1–150 giây trên CPU. Thời gian DLIR chưa tính lúc train.
-- **DLIR thất bại trên AbdomenCTCT** (Dice thấp hơn cả khi chưa đăng ký) và gần như không cải thiện LungCT, nơi chỉ có 17 cặp train.
+Each value is the average over the evaluated pairs. **Bold** marks the better method. ↑ means higher is better, ↓ means lower is better.
 
-Khi đọc bảng này cần lưu ý:
+| Dataset | Pairs | Metric | Before | Rueckert | DLIR | Pairs won by DLIR |
+|---|---|---|---|---|---|---|
+| MNIST (synthetic shifts) | 100 | Field error, mm ↓ | 2.46 | 0.96 | **0.38** | 49/100 |
+| Sunnybrook 2D (heart) | 40 | Dice ↑ | 0.882 | 0.950 | **0.958** | 25/40 |
+| ACDC (heart) | 23 | Dice ↑ | 0.586 | 0.714 | **0.801** | 20/23 |
+| Sunnybrook 3D (heart) | 15 | Dice ↑ | 0.698 | 0.846 | **0.883** | 7/15 |
+| OASIS 2D (brain) | 31 | Dice ↑ | 0.548 | **0.725** | 0.658 | 0/31 |
+| OASIS 3D (brain) | 19 | Dice ↑ | 0.572 | **0.772** | 0.669 | 0/19 |
+| LungCT (lung) | 9 | TRE, mm ↓ | 11.18 | **4.59** | 10.78 | 0/9 |
+| NLST2023 (lung) | 30 | TRE, mm ↓ | 9.09 | **2.10** | 5.82 | 2/30 |
+| AbdomenCTCT (abdomen) | 45 | Dice ↑ | 0.252 | **0.367** | 0.238 | 1/45 |
+| IXI (brain, T1↔T2) | 40 | NMI ↑ | 1.086 | **1.116** | 1.094 | 0/40 |
+| Breast DCE-MRI | 10 | NCC ↑ | 0.845 | **0.915** | 0.890 | 1/10 |
 
-- IXI và Breast không có nhãn hay landmark nên chỉ đo độ tương đồng ảnh. Trên IXI, Rueckert còn tối ưu trực tiếp NMI.
-- LungCT có 10 cặp, một cặp không có landmark nên không tính TRE.
-- Vài thiết lập DLIR của LungCT và IXI được sửa sau khi xem kết quả trên chính tập đánh giá, nên số có thể lạc quan.
-- Chưa kiểm định thống kê.
+**What the metrics mean**
 
-## 1. Cài đặt
+- **Dice**: how well the organ outlines overlap after registration, from 0 (no overlap) to 1 (perfect).
+- **TRE** (target registration error): distance between matching landmarks in the two images.
+- **Field error**: distance between the predicted shift and the true shift. It is known only for MNIST, where we create the shift ourselves.
+- **NMI, NCC**: how similar the two images look. Used when a dataset has no labels or landmarks. This is weaker evidence than Dice or TRE.
 
-Cần Python 3 (đã chạy với 3.12 và 3.14). Không bắt buộc có GPU để dùng checkpoint và demo; chỉ cần GPU khi train DLIR. Nên có 16 GB RAM cho các bộ CT.
+**Main findings**
+
+- **DLIR has the better average on the heart datasets and MNIST**, most clearly on ACDC. On MNIST and Sunnybrook 3D it wins only about half of the pairs, so those two results do not show a clear advantage.
+- **Rueckert is better on the other seven datasets** (brain, lung, abdomen, breast).
+- **DLIR is much faster once trained.** Training time is not included in the times below.
+- **DLIR fails on AbdomenCTCT**, where Dice is lower than with no registration at all. It barely improves LungCT, which has only 17 training pairs.
+
+<details>
+<summary><b>Run time and folding for each dataset</b></summary>
+
+*Folding* is the share of the image where the deformation folds over itself, which is anatomically impossible. Lower is better. Rueckert ran on a CPU and DLIR on a GPU.
+
+| Dataset | Rueckert time per pair | DLIR time per pair | Rueckert folding | DLIR folding |
+|---|---|---|---|---|
+| MNIST | 1.3 s | 9 ms | 0.00% | 0.00% |
+| Sunnybrook 2D | 23.5 s | 14 ms | 0.00% | 0.01% |
+| ACDC | 10.3 s | 25 ms | 0.00% | 0.08% |
+| Sunnybrook 3D | 12.8 s | 28 ms | 0.00% | 0.02% |
+| OASIS 2D | 11.6 s | 13 ms | 2.02% | 0.55% |
+| OASIS 3D | 84.8 s | 32 ms | 1.90% | 0.02% |
+| LungCT | 143.8 s | 62 ms | 0.14% | 0.07% |
+| NLST2023 | 149.5 s | 54 ms | 0.05% | 0.05% |
+| AbdomenCTCT | 66.4 s | 26 ms | 2.19% | 5.57% |
+| IXI | 102.4 s | 40 ms | 0.26% | 0.00% |
+| Breast DCE-MRI | 37.7 s | 52 ms | 0.20% | 0.73% |
+
+</details>
+
+**Read the numbers with care**
+
+- On IXI, Rueckert directly optimizes NMI, the same metric used to score it.
+- LungCT has 10 pairs, but one has no landmarks, so TRE covers 9.
+- Some DLIR settings for LungCT and IXI were changed after looking at results on the evaluation pairs. Those two DLIR scores may be optimistic.
+- No statistical tests were run.
+
+## 1. Install
+
+You need Python 3 (tested with 3.12 and 3.14) and Git. A GPU is needed only to train DLIR. For the CT datasets, 16 GB of RAM is recommended.
+
+**Step 1.** Get the code and create a virtual environment:
 
 ```bash
 git clone https://github.com/dangpmcao/Image-Registration.git
@@ -49,187 +87,217 @@ cd Image-Registration
 python -m venv .venv
 ```
 
-Kích hoạt môi trường rồi cài thư viện:
+**Step 2.** Activate the environment:
 
 ```bash
 source .venv/bin/activate          # Linux, macOS
-.venv\Scripts\activate             # Windows (PowerShell hoặc CMD)
-
-python -m pip install -r requirements.txt
+source .venv/Scripts/activate      # Windows, Git Bash
+.venv\Scripts\activate             # Windows, PowerShell or CMD
 ```
 
-Nếu muốn dùng GPU, cài bản PyTorch CUDA theo [hướng dẫn trên pytorch.org](https://pytorch.org/get-started/locally/).
-
-Kiểm tra cài đặt (chưa cần dữ liệu):
+**Step 3.** Install the libraries and check that everything works (no data needed):
 
 ```bash
+python -m pip install -r requirements.txt
 python -m unittest discover -s tests
 ```
 
-**Mọi lệnh bên dưới đều chạy từ thư mục repo.**
+The last line of the output should start with `OK`.
 
-## 2. Tải dữ liệu
+To use an NVIDIA GPU, install the CUDA build of PyTorch by following the [official guide](https://pytorch.org/get-started/locally/).
 
-Dữ liệu nằm trong thư mục `dataset/` **bên cạnh** thư mục repo:
+> **Run every command below from the `Image-Registration` folder**, with the environment activated.
 
-```text
-thư-mục-của-bạn/
-├── Image-Registration/     # repo này
-└── dataset/                # script tự tạo
-    ├── mnist/
-    ├── acdc/
-    └── ...
-```
+## 2. Download data
 
-Không cần tải hết. **Nên bắt đầu với `mnist` và `acdc`** (khoảng 180 MB), đủ để thử mọi bước bên dưới:
+You do not need every dataset. **Start with `mnist` and `acdc`** (about 180 MB), which are enough for sections 3 and 4:
 
 ```bash
 bash scripts/download_datasets.sh mnist acdc
 ```
 
-Trên Windows, chạy lệnh này trong **Git Bash**. Script bỏ qua bộ đã tải xong và tải tiếp phần dang dở, nên chạy lại lúc nào cũng được. Tải tất cả bằng `bash scripts/download_datasets.sh all`.
+On Windows, run this command in **Git Bash**. It is safe to run again: finished datasets are skipped and partial downloads continue. To download everything (about 27 GB), use `all` instead of the names.
 
-| Tên để tải | Dùng cho dataset | Nội dung | Dung lượng |
-|---|---|---|---|
-| `mnist` | `mnist` | Chữ số | 12 MB |
-| `oasis_2d` | `oasis_2d` | MRI não, lát 2D | 27 MB |
-| `acdc` | `acdc` | MRI tim | 170 MB |
-| `lungct` | `lungct` | CT phổi hít vào/thở ra | 0.5 GB |
-| `sunnybrook` | `sunnybrook`, `sunnybrook_2d` | MRI tim | 0.9 GB |
-| `abdomenctct` | `abdomenctct` | CT bụng | 1.1 GB |
-| `oasis_3d` | `oasis_3d` | MRI não 3D | 1.4 GB |
-| `tcia_breast_nact` | `tcia_breast_nact` | MRI vú | 2.6 GB |
-| `ixi` | `ixi` | MRI não T1 và T2 | 8 GB |
-| `nlst2023` | `nlst2023` | CT phổi | 11.7 GB |
+The script puts the data in a `dataset/` folder **next to** the repo, not inside it:
 
-Không bộ nào cần tài khoản để tải. Đây là dữ liệu y tế công khai nhưng mỗi bộ có điều khoản sử dụng riêng; hãy đọc trên trang nguồn và không đăng lại ảnh. Link nguồn và cách tải bằng tay nằm ở [data/download.md](data/download.md).
+```text
+your-folder/
+├── Image-Registration/     # this repo
+└── dataset/                # created by the script
+    ├── mnist/
+    ├── acdc/
+    └── ...
+```
 
-## 3. Dùng checkpoint DLIR
+| Name | Content | Size |
+|---|---|---|
+| `mnist` | Handwritten digits | 12 MB |
+| `oasis_2d` | Brain MRI, 2D slices | 27 MB |
+| `acdc` | Heart MRI | 170 MB |
+| `lungct` | Lung CT, breathing in and out | 0.5 GB |
+| `sunnybrook` | Heart MRI. Also provides the `sunnybrook_2d` dataset | 0.9 GB |
+| `abdomenctct` | Abdomen CT | 1.1 GB |
+| `oasis_3d` | Brain MRI, 3D | 1.4 GB |
+| `tcia_breast_nact` | Breast MRI | 2.6 GB |
+| `ixi` | Brain MRI, T1 and T2 | 8 GB |
+| `nlst2023` | Lung CT | 11.7 GB |
 
-File `dlir_checkpoints.tar.gz` **được gửi riêng**, không nằm trong repo. Nó chứa 11 model đã train, mỗi dataset một model. Có nó thì không cần train lại.
+No account is needed. The data is public, but each dataset has its own terms of use: read them on the source website, and do not repost the images. If the script fails, see [data/download.md](data/download.md) for manual download links.
 
-**Bước 1.** Đặt file vào thư mục repo rồi giải nén vào `results/`:
+## 3. Use the trained models
+
+The trained DLIR models (*checkpoints*) come in one file, `dlir_checkpoints.tar.gz`. It is **shared separately and is not in this repo**. It contains 11 models, one per dataset.
+
+Don't have the file? You can still run Rueckert, which needs no training (see [below](#run-rueckert-on-one-pair)), or [train DLIR yourself](#5-train-from-scratch).
+
+**Step 1.** Put the file in the `Image-Registration` folder and unpack it into `results/`:
 
 ```bash
 mkdir results
 tar -xzf dlir_checkpoints.tar.gz -C results
 ```
 
-Lệnh này dùng được trên Linux, macOS, Git Bash và PowerShell. Nếu `results` đã có thì bỏ qua lệnh đầu. Kết quả phải có dạng:
+If `results` already exists, skip the first line. You should now have:
 
 ```text
 results/
 ├── acdc/dlir/final/best.pt
 ├── mnist/dlir/final/best.pt
-└── ...                         # tổng cộng 11 dataset
+└── ...                         # 11 datasets in total
 ```
 
-Mỗi thư mục còn có `config.json` (cấu hình train) và `history.jsonl` (loss theo từng bước).
-
-**Bước 2.** Chạy thử một cặp ảnh:
+**Step 2.** Register one image pair:
 
 ```bash
 python run_demo.py --dataset acdc --method dlir --split test --checkpoint results/acdc/dlir/final/best.pt
 ```
 
-Lệnh in ra các chỉ số và lưu vào `results/acdc/dlir/test_seed42/`: `preview.png` (ảnh trước và sau), `metrics.json`, `field.npz` (trường biến dạng). Đổi cặp bằng `--pair-index 1`. Lệnh tự dùng GPU nếu có.
+The command prints the scores and, on the last line, the folder where it saved the results:
 
-**Bước 3.** Đánh giá trên cả tập, luôn thêm `--run-name final`:
+- `preview.png`: the images before and after registration. **Open this one first.**
+- `metrics.json`: all scores.
+- `field.npz`: the deformation itself.
+
+Add `--pair-index 1` to try another pair.
+
+**Step 3.** Score the whole evaluation set:
 
 ```bash
 python -m experiments.benchmark --method dlir --datasets acdc --run-name final --device cpu
 python scripts/summarize.py
 ```
 
-Dice của DLIR trên ACDC phải xấp xỉ 0.801 như trong bảng; cột Rueckert trống nếu bạn chưa chạy nó. Có GPU thì đổi thành `--device cuda`.
+The DLIR Dice for ACDC should be close to 0.801, as in the results table. The Rueckert column stays empty until you run Rueckert. With a GPU, use `--device cuda`.
 
-Checkpoint chỉ dùng cho đúng dataset đã train nó. Để dùng ảnh của bạn, cần viết thêm loader trong `data/` và nên train lại.
+`--run-name final` tells the program to use the models you just unpacked. Do not leave it out.
 
-## 4. Chạy web demo
+### Run Rueckert on one pair
 
-Web demo đặt hai phương pháp cạnh nhau: bảng điểm của các dataset, và từng cặp ảnh với lưới biến dạng. Repo không kèm ảnh vì điều khoản dữ liệu, nên bạn tạo kết quả trên máy mình trước. Cần làm xong mục 2 và 3.
+```bash
+python run_demo.py --dataset acdc --method rueckert --split test
+```
 
-**Bước 1.** Chạy hai phương pháp trên 6 cặp đầu của mỗi dataset đã tải:
+This command supports the 3D datasets only. For the 2D ones, use the benchmark command in section 4.
+
+### Can I use my own images?
+
+Not directly. Each model works only on the dataset it was trained on. For your own images, write a loader in `data/` and train a new model.
+
+## 4. Web demo
+
+The web demo shows both methods side by side: scores for each dataset, and individual image pairs with the deformation grid. The images cannot be included in the repo because of the data terms, so you create the demo data on your own computer. Finish sections 2 and 3 first.
+
+**Step 1.** Run both methods on the first 6 pairs of each dataset:
 
 ```bash
 python -m experiments.benchmark --method rueckert --datasets mnist acdc --max-pairs 6
 python -m experiments.benchmark --method dlir --datasets mnist acdc --max-pairs 6 --run-name final --device cpu
 ```
 
-**Bước 2.** Xuất dữ liệu và mở demo:
+On a laptop CPU, Rueckert takes about 7 seconds per MNIST pair and 30–45 seconds per ACDC pair. DLIR takes about 1 second per pair.
+
+**Step 2.** Prepare the demo data and open the demo:
 
 ```bash
 python -m demo.export
 python -m demo.serve
 ```
 
-Trình duyệt mở http://127.0.0.1:8000. Bấm `Ctrl+C` trong terminal để tắt. Nếu cổng 8000 đang bận, thêm `--port 8080`.
+Your browser opens http://127.0.0.1:8000. Press `Ctrl+C` in the terminal to stop.
 
-- **Thêm dataset:** tải thêm dữ liệu, thêm tên vào `--datasets` rồi chạy lại cả hai bước. Cặp đã chạy được bỏ qua. Dataset chưa chạy hiện là "Not scored yet".
-- **Chỉ 6 cặp nên điểm khác bảng ở trên.** Bỏ `--max-pairs 6` để chạy cả tập.
-- **Thời gian:** trên CPU laptop, Rueckert mất khoảng 7 giây mỗi cặp MNIST và 30–45 giây mỗi cặp ACDC; các bộ 3D lớn mất vài phút mỗi cặp. DLIR mất khoảng 1 giây với hai bộ này.
+**Good to know**
 
-Trong mục **Inspect a pair** có bốn kiểu xem:
+- Scores will differ from the results table because only 6 pairs are used. Remove `--max-pairs 6` to run them all.
+- To add a dataset, download it, add its name after `--datasets`, and repeat both steps. Finished pairs are skipped. Large 3D datasets take several minutes per pair with Rueckert.
+- Datasets you have not run appear as "Not scored yet".
 
-| Kiểu xem | Ý nghĩa |
+Under **Inspect a pair** you can switch between four views:
+
+| View | What it shows |
 |---|---|
-| Images | Ảnh sau khi đăng ký |
-| Difference to fixed | Chỗ còn lệch so với ảnh fixed, càng sáng càng lệch |
-| Checkerboard | Ghép xen kẽ hai ảnh để xem đường biên có khớp không |
-| Volume change | Vùng co, giãn; màu đỏ là chỗ bị gập (không hợp lý về giải phẫu) |
+| Images | The image after registration |
+| Difference to fixed | Where the images still disagree. Brighter means a larger difference |
+| Checkerboard | Alternating tiles from both images. Edges should continue smoothly across tiles |
+| Volume change | Where tissue shrinks or grows. Red marks folding |
 
-## 5. Train lại từ đầu
+## 5. Train from scratch
 
-Cần GPU NVIDIA và bản PyTorch CUDA. Train một dataset rồi đánh giá:
+You need an NVIDIA GPU and the CUDA build of PyTorch. Skip this section if you use the trained models.
+
+**One dataset:** train, then evaluate.
 
 ```bash
 python train.py --architecture dlir --dataset acdc --preset auto --run-name bench --device cuda --cache-dir results/cache
 python -m experiments.benchmark --method dlir --datasets acdc --run-name bench --device cuda --overwrite
 ```
 
-`--preset auto` lấy cấu hình của từng dataset trong [experiments/protocol.py](experiments/protocol.py). Nếu bị ngắt, chạy lại lệnh train với `--resume`. Riêng `lungct` khởi tạo từ model `nlst2023`, nên phải train `nlst2023` với `--run-name bench` trước.
+- `--preset auto` uses the settings for that dataset in [experiments/protocol.py](experiments/protocol.py).
+- If training stops early, run the same command again with `--resume` added.
+- `lungct` starts from the `nlst2023` model, so train `nlst2023` with `--run-name bench` first.
 
-Chạy cả hai phương pháp trên nhiều dataset (Linux hoặc Git Bash); các tùy chọn ghi ở đầu script:
+**Several datasets, both methods** (Linux or Git Bash). More options are described at the top of the script:
 
 ```bash
 DATASETS="mnist acdc" bash scripts/run_benchmark.sh
 ```
 
-Preset theo đúng thiết lập trong paper DLIR (Sunnybrook, ba fold):
+**Settings from the DLIR paper** (Sunnybrook, fold 1 of 3):
 
 ```bash
 python train.py --architecture dlir --dataset sunnybrook --preset sunnybrook-multi --fold 1 --run-name multi_fold1 --steps-per-stage 10000 --device cuda
 ```
 
-## Cấu trúc repo
+## Troubleshooting
+
+| Message or problem | What to do |
+|---|---|
+| `Dataset is absent: ...` | Download that dataset, and check that `dataset/` is next to the repo folder, not inside it |
+| `skipped: no checkpoint at ...` | Add `--run-name final`, and check that the checkpoints were unpacked into `results/` |
+| `No demo data yet` | Run `python -m demo.export` first |
+| Results do not change when you run again | Finished pairs are skipped. Add `--overwrite` |
+| `CUDA requested but unavailable` | Use `--device cpu`, or install the CUDA build of PyTorch |
+| Port 8000 is already in use | Run `python -m demo.serve --port 8080` |
+| Windows: `bash` is not found | Install [Git for Windows](https://git-scm.com/download/win) and use Git Bash |
+| Windows: `running scripts is disabled on this system` | Activate the environment from CMD or Git Bash instead of PowerShell |
+| Windows: `An Application Control policy has blocked this file` | Smart App Control is blocking PyTorch. Try again, or use another Python installation or computer |
+
+To see all options of a command, add `--help`, for example `python run_demo.py --help`.
+
+## Repo structure
 
 ```text
-b-spline/       Rueckert (affine + NMI + FFD) và baseline FFD đơn giản
-cnn/            DLIR nhiều tầng, loss, vòng lặp train; baseline CNN một tầng
-data/           Loader từng dataset, chia tập, hình học, chỉ số đánh giá
-experiments/    Cấu hình từng dataset và chương trình benchmark
-demo/           Lệnh chạy một cặp, xuất dữ liệu, web demo
-scripts/        Tải dữ liệu, chạy benchmark, in bảng tổng hợp
-paper/          Đối chiếu code với hai paper
-tests/          Test thuật toán, không cần dữ liệu
-results/        Sinh ra khi chạy, không commit
+b-spline/       Rueckert method, plus a simple B-spline baseline
+cnn/            DLIR network, loss and training, plus a simple CNN baseline
+data/           Dataset loaders, train/test splits and metrics
+experiments/    Settings for each dataset and the benchmark program
+demo/           Single-pair command and web demo
+scripts/        Download data, run the full benchmark, print the summary table
+paper/          How the code differs from the two papers
+tests/          Tests that need no data
+results/        Created when you run the code; not stored in Git
 ```
 
-Mọi lệnh đều có `--help`. `run_demo.py` còn chạy được Rueckert trên ảnh 3D (`--method rueckert`) và hai baseline (`--method b-spline`, `--method cnn`).
-
-## Lỗi thường gặp
-
-| Lỗi | Cách xử lý |
-|---|---|
-| `Dataset is absent: ...` | Chưa tải dataset đó, hoặc `dataset/` không nằm cạnh thư mục repo |
-| `skipped: no checkpoint at ...` | Thiếu `--run-name final`, hoặc giải nén checkpoint sai chỗ |
-| `No demo data yet` | Chạy `python -m demo.export` trước |
-| Chạy lại mà kết quả không đổi | Cặp đã có kết quả được bỏ qua; thêm `--overwrite` |
-| `CUDA requested but unavailable` | Dùng `--device cpu`, hoặc cài bản PyTorch CUDA |
-| Windows: `An Application Control policy has blocked this file` | Smart App Control chặn PyTorch. Thử lại, hoặc dùng một bản cài Python hay máy khác |
-| Windows: không chạy được lệnh `bash` | Cài [Git for Windows](https://git-scm.com/download/win) và chạy lệnh trong Git Bash |
-
-## Tài liệu tham khảo
+## References
 
 1. D. Rueckert et al., "Nonrigid registration using free-form deformations: application to breast MR images", *IEEE TMI*, 1999. [doi:10.1109/42.796284](https://doi.org/10.1109/42.796284)
 2. B. D. de Vos et al., "A deep learning framework for unsupervised affine and deformable image registration", *Medical Image Analysis*, 2019. [arXiv:1809.06130](https://arxiv.org/abs/1809.06130)

@@ -1,68 +1,72 @@
-# Đối chiếu implementation với hai paper
+# How the code compares with the two papers
+
+This page is for readers who know the papers and want to see what was kept and what was changed. To just run the code, see the [README](../README.md).
 
 - **Rueckert**: Rueckert et al., "Nonrigid Registration Using Free-Form Deformations", IEEE TMI 1999 ([doi:10.1109/42.796284](https://doi.org/10.1109/42.796284)). Code: [b-spline/rueckert.py](../b-spline/rueckert.py).
 - **DLIR**: de Vos et al., "A deep learning framework for unsupervised affine and deformable image registration", MedIA 2019 ([arXiv:1809.06130](https://arxiv.org/abs/1809.06130)). Code: [cnn/devos.py](../cnn/devos.py), [cnn/dlir_training.py](../cnn/dlir_training.py), [cnn/dlir_data.py](../cnn/dlir_data.py).
 
-Tham số benchmark của từng dataset nằm ở [experiments/protocol.py](../experiments/protocol.py).
+The benchmark settings for each dataset are in [experiments/protocol.py](../experiments/protocol.py).
 
-## Quy ước chung
+## Conventions
 
-- Mảng và trường dịch chuyển theo thứ tự `(z, y, x)`. Hai paper viết `x × y × z`.
-- Trường là *pull field* trên lưới ảnh fixed, đơn vị voxel: `warped(p) = moving(p + u(p))`.
-- Bending energy tính bằng mm, không tính bằng voxel.
-- Ảnh warp bằng nội suy tuyến tính, nhãn bằng nearest neighbor (giống DLIR mục 5.1).
+- Arrays and displacement fields use `(z, y, x)` order. The papers write `x × y × z`.
+- A field `u` is defined on the fixed image grid, in voxels. It says where to read from in the moving image: `warped(p) = moving(p + u(p))`.
+- Bending energy, the penalty that keeps the deformation smooth, is computed in mm, not voxels.
+- Images are warped with linear interpolation and labels with nearest neighbor, as in DLIR section 5.1.
 
 ## Rueckert 1999
 
-| Thành phần | Paper | Code |
+FFD means free-form deformation: a grid of control points that bends the image.
+
+| Part | Paper | This code |
 |---|---|---|
-| Biến đổi | Affine 12 tham số + FFD B-spline bậc ba | Giống |
-| Độ tương đồng | NMI `(H(A)+H(B))/H(A,B)` từ joint histogram | Giống; histogram 32 bin, cửa sổ Parzen tam giác để có gradient |
-| Điều chuẩn | Bending energy, λ = 0.01 chọn bằng thực nghiệm | Giống, `bending_weight=0.01`; chỉ phạt phần FFD |
-| Đa phân giải | Một lưới điều khiển, khoảng cách giảm một nửa mỗi mức, cùng với độ phân giải ảnh | Giống, chia lưới B-spline chính xác (`subdivide_lattice`) |
-| Thứ tự tối ưu | Affine trước, FFD sau | Giống |
-| Tối ưu | Gradient descent, bước cố định theo hướng gradient, dừng khi gradient đủ nhỏ | Gradient descent chuẩn hóa có backtracking; dừng khi cost không giảm thêm |
-| Khoảng cách điều khiển | 20, 15, 10 mm (dùng 10 mm cho bệnh nhân) | 10 mm với đa số ảnh 3D; 4–8 mm cho MNIST, OASIS và Sunnybrook 2D |
-| Vùng tính | ROI chữ nhật vẽ tay quanh từng bên vú | Mask foreground hoặc mask phổi; `run_demo.py` có `--roi` |
+| Transformation | Affine with 12 parameters + cubic B-spline FFD | Same |
+| Similarity | NMI `(H(A)+H(B))/H(A,B)` from a joint histogram | Same, with 32 bins and a triangular Parzen window so that it has a gradient |
+| Smoothness | Bending energy, λ = 0.01 chosen by experiment | Same (`bending_weight=0.01`), applied to the FFD part only |
+| Coarse to fine | One control grid; its spacing is halved at each level, together with the image resolution | Same, with exact B-spline grid subdivision (`subdivide_lattice`) |
+| Order | Affine first, then FFD | Same |
+| Optimizer | Gradient descent with a fixed step along the gradient; stops when the gradient is small | Normalized gradient descent with backtracking; stops when the cost no longer decreases |
+| Control point spacing | 20, 15 and 10 mm (10 mm for patients) | 10 mm for most 3D images; 6 mm for OASIS 3D; 4–8 mm for the 2D datasets |
+| Region used | Rectangle drawn by hand around each breast | Foreground or lung mask; `run_demo.py` also has `--roi` |
 
-**Khác biệt đáng chú ý**
+**Main differences**
 
-- **Chuẩn hóa bước FFD.** Benchmark dùng `ffd_norm="max"`: control point dịch nhiều nhất đi đúng `ffd_step_mm`. Chuẩn L2 trên cả lưới làm bước quá nhỏ khi lưới dày, nên tối ưu dừng sớm.
-- **Giới hạn độ phân giải.** `max_dim` (thường là 128) thu nhỏ ảnh khi tối ưu; trường cuối được tính lại trên lưới gốc.
-- **Gradient** lấy bằng autograd của PyTorch.
+- **FFD step size.** The benchmark uses `ffd_norm="max"`: the control point that moves the most moves exactly `ffd_step_mm`. Normalizing by the L2 norm of the whole grid makes the steps too small on dense grids, and the optimization stops too early.
+- **Resolution limit.** `max_dim` (usually 128) shrinks the image during optimization. The final field is computed again on the original grid.
+- **Gradients** come from PyTorch autograd.
 
 ## DLIR (de Vos 2019)
 
-| Thành phần | Paper | Code |
+| Part | Paper | This code |
 |---|---|---|
-| Mạng affine | Hai nhánh chung trọng số, global average pooling, ra 12 tham số | Giống; độ rộng lớp ẩn (128) do mình chọn |
-| Giới hạn affine | Xoay và shear trong ±π, scale 0.5–1.5, tịnh tiến tự do | Giống |
-| Mạng deformable | Fully convolutional, số lớp downsampling theo khoảng cách lưới, thêm hai conv 3×3×3 rồi hai conv 1×1×1 | Giống |
-| Trường dày | B-spline bậc ba qua transposed convolution | Nội suy B-spline với kernel cố định ([cnn/bspline.py](../cnn/bspline.py)) |
-| Nhiều tầng | Train tuần tự, đóng băng tầng trước | Giống; các trường được hợp thành, mỗi lần chỉ warp ảnh gốc một lần |
-| Loss | `-NCC + 0.05 × bending`; affine không có bending | Giống; IXI là ngoại lệ (bên dưới) |
-| Khởi tạo, optimizer | Glorot uniform, Adam | Giống; learning rate 1e-4 do mình chọn vì paper không ghi |
-| Mini-batch | Theo tầng: 16/8 (tim), 16/8/4/2 (CT ngực) | Preset paper giống; benchmark dùng 8 hoặc nhỏ hơn. Batch được cộng dồn gradient từng cặp vì ảnh khác kích thước |
-| Số vòng lặp | 10,000 mỗi tầng (tim) | Benchmark: 1,500–9,000 mỗi tầng tùy dataset |
+| Affine network | Two branches with shared weights, global average pooling, 12 outputs | Same; the hidden layer width (128) is our choice |
+| Affine limits | Rotation and shear within ±π, scale 0.5–1.5, free translation | Same |
+| Deformable network | Fully convolutional; downsampling depends on grid spacing; then two 3×3×3 and two 1×1×1 convolutions | Same |
+| Dense field | Cubic B-spline through transposed convolution | B-spline interpolation with a fixed kernel ([cnn/bspline.py](../cnn/bspline.py)) |
+| Multiple stages | Trained one after another, earlier stages frozen | Same; the fields are composed, so the original image is warped only once |
+| Loss | `-NCC + 0.05 × bending`; no bending term for the affine stage | Same, except for IXI (see below) |
+| Initialization, optimizer | Glorot uniform, Adam | Same; the learning rate of 1e-4 is our choice because the paper does not give one |
+| Mini-batch | Per stage: 16/8 (heart), 16/8/4/2 (chest CT) | Same in the paper presets; 8 or less in the benchmark. Gradients are accumulated pair by pair because image sizes differ |
+| Iterations | 10,000 per stage (heart) | 1,500–9,000 per stage in the benchmark, depending on the dataset |
 
-**Preset theo paper**
+**Presets that follow the paper**
 
-- `sunnybrook-single`, `sunnybrook-multi`: Table 1, lưới 8 × 1.25 × 1.25 mm `(z, y, x)`, 3 fold (30 ca train, 15 ca test), xoay 90° và crop tối đa 16 voxel.
-- `chest-ct`: Table 3, affine 8 mm rồi ba tầng deformable (lưới 64, 32, 16 mm), HU từ −1000 đến 3095, strided convolution, crop 32 mm.
+- `sunnybrook-single`, `sunnybrook-multi` (Table 1): grid of 8 × 1.25 × 1.25 mm `(z, y, x)`, 3 folds (30 training cases, 15 test cases), 90° rotations and crops of up to 16 voxels.
+- `chest-ct` (Table 3): affine stage at 8 mm, then three deformable stages (64, 32 and 16 mm grids), HU values from −1000 to 3095, strided convolutions, 32 mm crops.
 
-**Thay đổi riêng cho benchmark**
+**Changes made for the benchmark**
 
-- **Ảnh 2D** xếp thành ba lát giống nhau và khóa chuyển động theo z.
-- **IXI (T1↔T2)** dùng loss NMI thay NCC vì khác phương thức. Bending là 5.0, vì 0.05 và 0.5 làm gập 8% và 6.5% voxel.
-- **LungCT** (`chest-ct-lung`) chỉ cho mạng thấy vùng phổi, bỏ tầng affine và khởi tạo từ model NLST. Với cả ảnh, NCC bị đường viền cơ thể chi phối và TRE tăng từ 11 lên 24 mm (đo trên vài cặp).
-- **AbdomenCTCT** train trên mọi cặp có thứ tự của ảnh train.
+- **2D images** are stacked into three identical slices, and movement along z is locked.
+- **IXI (T1↔T2)** uses an NMI loss instead of NCC because the two images have different contrasts. The bending weight is 5.0, because 0.05 and 0.5 folded 8% and 6.5% of the voxels.
+- **LungCT** (`chest-ct-lung`) shows the network only the lungs, skips the affine stage and starts from the NLST model. With the whole image, the body outline dominated NCC and TRE rose from 11 to 24 mm (measured on a few pairs).
+- **AbdomenCTCT** trains on every ordered pair of training images.
 
-## Giới hạn tái lập
+## Limits
 
-- Không tái lập số liệu của hai paper. Dataset, cách chia và số vòng lặp đều khác.
-- Paper Rueckert dùng MRI vú của tình nguyện viên và bệnh nhân riêng; ở đây dùng TCIA Breast-MRI-NACT-Pilot.
-- Learn2Reg NLST2023 là ảnh cùng bệnh nhân. Thí nghiệm NLST của de Vos là giữa các bệnh nhân, đánh giá bằng động mạch chủ và 10 landmark.
-- DIR-Lab 4D-CT (de Vos mục 8) chưa có adapter.
-- Sunnybrook 3D trong benchmark chỉ chạy fold 1, không đủ ba fold. Validation loss của preset này lấy từ ca train.
-- Paper DLIR so với SimpleElastix. Ở đây so với bản cài đặt Rueckert của repo.
-- Vài thiết lập DLIR (LungCT, IXI) được sửa sau khi xem kết quả trên chính tập đánh giá, nên số của hai dataset đó có thể lạc quan.
+- The numbers in the papers are not reproduced. The datasets, splits and iteration counts are different.
+- The Rueckert paper used its own breast MRI of volunteers and patients. This repo uses TCIA Breast-MRI-NACT-Pilot.
+- Learn2Reg NLST2023 pairs come from the same patient. The NLST experiment in de Vos registers different patients and is scored with the aorta and 10 landmarks.
+- DIR-Lab 4D-CT (de Vos section 8) is not supported.
+- Sunnybrook 3D runs only fold 1 of 3 in the benchmark. Its validation loss is measured on training cases.
+- The DLIR paper compares with SimpleElastix. This repo compares with its own Rueckert implementation.
+- Some DLIR settings (LungCT, IXI) were changed after looking at results on the evaluation pairs, so those two scores may be optimistic.
