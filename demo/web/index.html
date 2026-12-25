@@ -7,6 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Mono:wght@400;600&family=Atkinson+Hyperlegible+Next:wght@300;400;600;800&display=swap" rel="stylesheet">
+<link rel="icon" href="data:,">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -86,7 +87,10 @@
       motion kept in-plane. Settings are adapted per dataset and do not reproduce either paper's
       cohorts exactly.</p>
     <p>Rueckert runs on the CPU, so its time is the full optimization. DLIR time is one forward pass
-      of the trained network.</p>
+      of the trained network on a GPU and leaves out training.</p>
+    <p>IXI and Breast DCE-MRI have no labels or landmarks, so they are scored by image similarity
+      only. One of the ten LungCT pairs has no landmarks and is not scored. Some DLIR settings for
+      LungCT and IXI were changed after seeing results on these same pairs.</p>
     <p id="data-note"></p>
   </section>
 </main>

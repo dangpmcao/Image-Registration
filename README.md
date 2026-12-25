@@ -7,6 +7,39 @@ Baseline 2D/3D cũ vẫn giữ nguyên cách gọi để so sánh và ablation.
 Đối chiếu thuật toán, các lựa chọn số học và giới hạn tái lập nằm trong
 [paper/IMPLEMENTATION.md](paper/IMPLEMENTATION.md), dựa trên hai PDF gốc trong `paper/`.
 
+## Kết quả
+
+Trung bình trên các cặp đánh giá của mỗi dataset. In đậm là phương pháp có trung bình tốt hơn.
+
+| Dataset | Số cặp | Chỉ số | Trước | Rueckert | DLIR | DLIR thắng | Gập % (R / D) | Thời gian mỗi cặp (R / D) |
+|---|---|---|---|---|---|---|---|---|
+| MNIST (dịch chuyển tổng hợp) | 100 | Sai số trường, mm ↓ | 2.46 | 0.96 | **0.38** | 49/100 | 0.00 / 0.00 | 1.3 s / 9 ms |
+| Sunnybrook 2D | 40 | Dice ↑ | 0.882 | 0.950 | **0.958** | 25/40 | 0.00 / 0.01 | 23.5 s / 14 ms |
+| ACDC | 23 | Dice ↑ | 0.586 | 0.714 | **0.801** | 20/23 | 0.00 / 0.08 | 10.3 s / 25 ms |
+| Sunnybrook 3D | 15 | Dice ↑ | 0.698 | 0.846 | **0.883** | 7/15 | 0.00 / 0.02 | 12.8 s / 28 ms |
+| OASIS 2D | 31 | Dice ↑ | 0.548 | **0.725** | 0.658 | 0/31 | 2.02 / 0.55 | 11.6 s / 13 ms |
+| OASIS 3D | 19 | Dice ↑ | 0.572 | **0.772** | 0.669 | 0/19 | 1.90 / 0.02 | 84.8 s / 32 ms |
+| LungCT | 9 | TRE, mm ↓ | 11.18 | **4.59** | 10.78 | 0/9 | 0.14 / 0.07 | 143.8 s / 62 ms |
+| NLST2023 | 30 | TRE, mm ↓ | 9.09 | **2.10** | 5.82 | 2/30 | 0.05 / 0.05 | 149.5 s / 54 ms |
+| AbdomenCTCT | 45 | Dice ↑ | 0.252 | **0.367** | 0.238 | 1/45 | 2.19 / 5.57 | 66.4 s / 26 ms |
+| IXI (T1↔T2) | 40 | NMI ↑ | 1.086 | **1.116** | 1.094 | 0/40 | 0.26 / 0.00 | 102.4 s / 40 ms |
+| Breast DCE-MRI | 10 | NCC ↑ | 0.845 | **0.915** | 0.890 | 1/10 | 0.20 / 0.73 | 37.7 s / 52 ms |
+
+- **DLIR có trung bình tốt hơn trên ảnh tim và MNIST.** Rõ nhất là ACDC. Trên MNIST và Sunnybrook 3D nó chỉ thắng khoảng một nửa số cặp, nên hai kết quả này không cho thấy DLIR vượt trội.
+- **Rueckert tốt hơn trên bảy dataset còn lại** (não, phổi, bụng, vú).
+- **DLIR nhanh hơn nhiều khi áp dụng**: vài chục mili giây trên GPU, còn Rueckert mất 1–150 giây trên CPU. Thời gian DLIR chưa tính lúc train.
+- **DLIR thất bại trên AbdomenCTCT**: Dice thấp hơn cả khi chưa đăng ký và 5.57% voxel bị gập.
+- **DLIR gần như không cải thiện LungCT** (chỉ có 17 cặp train).
+
+Khi đọc bảng này cần lưu ý:
+
+- IXI và Breast chỉ có độ tương đồng ảnh (NMI, NCC), không có nhãn hay landmark. Trên IXI, Rueckert còn tối ưu trực tiếp NMI.
+- LungCT có 10 cặp, một cặp không có landmark nên không tính TRE.
+- Vài thiết lập DLIR của LungCT và IXI được sửa sau khi xem kết quả trên chính tập đánh giá.
+- Chưa kiểm định thống kê. Các cặp AbdomenCTCT dùng chung ảnh nên không độc lập.
+
+In lại bảng số: `python scripts/summarize.py ../benchmark`.
+
 ## Cấu trúc
 
 ```text
@@ -14,9 +47,10 @@ Image-Registration/
 ├── b-spline/       # Rueckert affine + NMI + FFD; baseline FFD 2D/3D
 ├── cnn/            # DLIR nhiều tầng, spline interpolation, data protocol, train; baseline
 ├── data/           # Loader, chia tập, hình học, đánh giá, download.md
-├── demo/           # CLI đăng ký một cặp; chỗ mở rộng demo sau này
+├── demo/           # CLI đăng ký một cặp; web demo so sánh hai phương pháp
+├── experiments/    # Protocol và benchmark hai phương pháp trên 11 dataset
 ├── paper/          # Hai PDF gốc và đối chiếu implementation
-├── scripts/slurm/  # Job tải dữ liệu và template train DLIR
+├── scripts/        # Chạy benchmark, bảng tổng hợp, đóng gói checkpoint; slurm/
 ├── tests/          # Kiểm tra thuật toán, gradient, checkpoint và hình học
 ├── results/        # <dataset>/cnn/ và <dataset>/b-spline/
 ├── requirement.txt
@@ -124,13 +158,33 @@ sbatch --output="$PWD/Image-Registration/results/slurm_logs/bench_%A_%a.log" \
 bash scripts/train_all_local.sh
 
 # Demo so sánh
-python -m demo.export
+python -m demo.export --benchmark ../benchmark
 python -m demo.serve          # mở http://127.0.0.1:8000
 ```
 
-Kết quả từng cặp nằm ở `results/benchmark/<dataset>/<method>/`. Demo đọc
-`demo/web/data/` do `demo.export` tạo ra. Có thể mở thẳng một góc nhìn bằng
+Benchmark ghi kết quả từng cặp vào `results/benchmark/<dataset>/<method>/`. Kết quả
+cuối chạy trên server được chép về `../benchmark/` (ngoài repo). Trên laptop phải truyền
+`--benchmark ../benchmark`, vì `results/benchmark/` ở đó chỉ là lần chạy thử chưa đủ.
+Demo đọc `demo/web/data/` do `demo.export` tạo ra (khoảng 800 MB, không commit) và
+không cần checkpoint hay GPU. Có thể mở thẳng một góc nhìn bằng
 `#dataset=acdc&mode=difference&plane=coronal`.
+
+### Checkpoint DLIR
+
+Chỉ cần checkpoint khi muốn chạy DLIR trên cặp mới. Trên server, script dưới đây gom
+checkpoint của các kết quả trong bảng và đối chiếu stage, step với file kết quả:
+
+```bash
+python scripts/pack_checkpoints.py      # tạo results/dlir_checkpoints.tar.gz
+```
+
+Trên máy khác, giải nén vào `results/` rồi dùng run `final`:
+
+```bash
+tar -xzf dlir_checkpoints.tar.gz -C results
+python -m experiments.benchmark --method dlir --datasets acdc --run-name final \
+    --device cpu --output results/benchmark_final
+```
 
 Rueckert dùng bước gradient chuẩn hoá theo control point dịch nhiều nhất
 (`ffd_norm="max"`), vì chuẩn L2 trên cả lưới làm bước quá nhỏ và tối ưu dừng sớm.

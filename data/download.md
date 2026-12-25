@@ -1,6 +1,6 @@
 # Downloading the Datasets
 
-All datasets live in `../dataset/` (outside the repo, so they are never committed). See `../dataset/README.md` for the contents of each folder and its licence.
+All datasets live in `../dataset/` (outside the repo, so they are never committed).
 
 Total size: about 24 GB. Tools used: `curl` (or `aria2c` for faster, resumable downloads), `unzip`, `tar`, and Python.
 
