@@ -2,5 +2,13 @@
 __pycache__/
 *.py[cod]
 .pytest_cache/
+.idea/
+.vscode/
+*.log
+nohup.out
+
+# Generated or downloaded locally
 results/
 demo/web/data/
+dlir_checkpoints.tar.gz
+paper/*.pdf

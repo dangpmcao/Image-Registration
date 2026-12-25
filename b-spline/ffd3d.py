@@ -116,7 +116,7 @@ def register(
             or not np.isfinite(fixed).all() or not np.isfinite(moving).all()):
         raise ValueError("fixed and moving must be finite 3D volumes on the same grid")
     if fixed.size > max_output_voxels:
-        raise ValueError(f"volume has {fixed.size:,} voxels; max_output_voxels={max_output_voxels:,}. Downsample/crop explicitly or raise the limit on a memory-rich server")
+        raise ValueError(f"volume has {fixed.size:,} voxels; max_output_voxels={max_output_voxels:,}. Downsample/crop explicitly or raise the limit if memory allows")
     voxel_spacing = tuple(float(v) for v in voxel_spacing)
     if isinstance(spacing_mm, (float, int)):
         spacing_mm = (float(spacing_mm),) * 3

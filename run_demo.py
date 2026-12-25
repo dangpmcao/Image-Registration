@@ -1,4 +1,4 @@
-"""Run one registration pair; the interactive demo can build on this entry point."""
+"""Register one dataset pair from the command line; see demo/cli.py for the options."""
 
 from demo.cli import main
 

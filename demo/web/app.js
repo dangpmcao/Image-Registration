@@ -107,7 +107,7 @@ function renderBoard() {
   }
   const missing = index.datasets.filter((d) => !d.summary.dlir).map((d) => d.title);
   $("#data-note").textContent = missing.length
-    ? `DLIR results are not in yet for ${missing.length} dataset${missing.length > 1 ? "s" : ""}. Train on the server, run the DLIR benchmark, then re-run python -m demo.export.`
+    ? `DLIR results are not in yet for ${missing.length} dataset${missing.length > 1 ? "s" : ""}. Run the DLIR benchmark for them, then python -m demo.export.`
     : "";
 }
 

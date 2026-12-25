@@ -1,7 +1,7 @@
 # Đối chiếu implementation với hai paper
 
-- **Rueckert**: Rueckert et al., "Nonrigid Registration Using Free-Form Deformations", IEEE TMI 1999 ([b-spline.pdf](b-spline.pdf)). Code: [b-spline/rueckert.py](../b-spline/rueckert.py).
-- **DLIR**: de Vos et al., "A deep learning framework for unsupervised affine and deformable image registration", MedIA 2019 ([cnn.pdf](cnn.pdf)). Code: [cnn/devos.py](../cnn/devos.py), [cnn/dlir_training.py](../cnn/dlir_training.py), [cnn/dlir_data.py](../cnn/dlir_data.py).
+- **Rueckert**: Rueckert et al., "Nonrigid Registration Using Free-Form Deformations", IEEE TMI 1999 ([doi:10.1109/42.796284](https://doi.org/10.1109/42.796284)). Code: [b-spline/rueckert.py](../b-spline/rueckert.py).
+- **DLIR**: de Vos et al., "A deep learning framework for unsupervised affine and deformable image registration", MedIA 2019 ([arXiv:1809.06130](https://arxiv.org/abs/1809.06130)). Code: [cnn/devos.py](../cnn/devos.py), [cnn/dlir_training.py](../cnn/dlir_training.py), [cnn/dlir_data.py](../cnn/dlir_data.py).
 
 Tham số benchmark của từng dataset nằm ở [experiments/protocol.py](../experiments/protocol.py).
 
@@ -54,7 +54,7 @@ Tham số benchmark của từng dataset nằm ở [experiments/protocol.py](../
 
 - **Ảnh 2D** xếp thành ba lát giống nhau và khóa chuyển động theo z.
 - **IXI (T1↔T2)** dùng loss NMI thay NCC vì khác phương thức. Bending là 5.0, vì 0.05 và 0.5 làm gập 8% và 6.5% voxel.
-- **LungCT** (`chest-ct-lung`) chỉ cho mạng thấy vùng phổi, bỏ tầng affine và khởi tạo từ model NLST. Với cả ảnh, NCC bị đường viền cơ thể chi phối và TRE tăng từ 11 lên 24 mm (đo trong lúc chẩn đoán).
+- **LungCT** (`chest-ct-lung`) chỉ cho mạng thấy vùng phổi, bỏ tầng affine và khởi tạo từ model NLST. Với cả ảnh, NCC bị đường viền cơ thể chi phối và TRE tăng từ 11 lên 24 mm (đo trên vài cặp).
 - **AbdomenCTCT** train trên mọi cặp có thứ tự của ảnh train.
 
 ## Giới hạn tái lập

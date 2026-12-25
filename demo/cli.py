@@ -71,37 +71,20 @@ def _cnn_infer(pair, checkpoint_path: Path, device_name: str,
     }, f"ckpt_{checkpoint_id}"
 
 
-def _dlir_infer(pair, checkpoint, checkpoint_path, device_name, max_output_voxels):
+def _dlir_infer(spec, pair, checkpoint_path: Path, device_name: str, max_output_voxels: int):
+    """Same inference path as experiments.benchmark, for 2D and 3D pairs."""
     import torch
-    from cnn.devos import DLIR3D, sample_grid
-    from cnn.dlir_data import tensors
+    from experiments import methods
 
     if pair.fixed.size > max_output_voxels:
         raise ValueError("full-resolution field exceeds --max-output-voxels")
-    device = torch.device("cuda" if device_name == "auto" and torch.cuda.is_available() else
-                          "cpu" if device_name == "auto" else device_name)
-    config = checkpoint["config"]
-    model = DLIR3D(config["stage_specs"]).to(device)
-    model.load_state_dict(checkpoint["model"])
-    model.eval()
-    fixed, moving, spacing = tensors(pair, config["preset"], device)
-    if device.type == "cuda":
-        torch.cuda.synchronize()
-    start = perf_counter()
-    with torch.inference_mode():
-        field, _ = model(fixed, moving, voxel_spacing=spacing, upto_stage=checkpoint["stage"])
-        field = sample_grid(field.permute(0, 4, 1, 2, 3), pair.fixed.shape,
-                            spacing, pair.spacing).permute(0, 2, 3, 4, 1)
-        field = field * field.new_tensor(spacing) / field.new_tensor(pair.spacing)
-    field = field[0].cpu().numpy()
-    warped = warp3d(pair.moving, field)
-    if device.type == "cuda":
-        torch.cuda.synchronize()
-    elapsed = perf_counter() - start
+    device = (("cuda" if torch.cuda.is_available() else "cpu")
+              if device_name == "auto" else device_name)
+    model, checkpoint = methods.load_dlir(checkpoint_path, device)
+    result = methods.dlir(spec, pair, model, checkpoint, device)
     checkpoint_id = hashlib.sha256(checkpoint_path.read_bytes()).hexdigest()[:12]
-    return field, warped, elapsed, {"checkpoint": str(checkpoint_path.resolve()),
-                                    "training": config, "trained_through_stage": checkpoint["stage"],
-                                    "checkpoint_step": checkpoint["step"], "device": str(device)}, f"ckpt_{checkpoint_id}"
+    config = {"checkpoint": str(checkpoint_path), "training": checkpoint["config"], **result.info}
+    return result.field, result.warped, result.seconds, config, f"ckpt_{checkpoint_id}"
 
 
 def main() -> None:
@@ -180,12 +163,15 @@ def main() -> None:
         if not 0 <= args.pair_index < len(specs):
             parser.error(f"--pair-index must be between 0 and {len(specs) - 1}")
         spec = specs[args.pair_index]
-        pair = load_dlir_pair(spec, training["preset"]) if dlir_checkpoint is not None else load_pair(spec)
+        # The Sunnybrook paper folds use their own pair ids, which only this loader reads.
+        pair = (load_dlir_pair(spec, training["preset"])
+                if dlir_checkpoint is not None and training["preset"].startswith("sunnybrook")
+                else load_pair(spec))
         pair_id = spec.pair_id
 
     if args.method == "dlir":
         field, warped, elapsed, config, setting = _dlir_infer(
-            pair, dlir_checkpoint, args.checkpoint, args.device, args.max_output_voxels)
+            spec, pair, args.checkpoint, args.device, args.max_output_voxels)
     elif args.method == "rueckert":
         if args.checkpoint is not None:
             parser.error("--checkpoint only applies to learned methods")

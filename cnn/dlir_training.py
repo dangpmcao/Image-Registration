@@ -84,7 +84,7 @@ def main(argv=None) -> None:
             or (args.crop_shape is not None and min(args.crop_shape) < 6)):
         parser.error("invalid training settings; crops must have sides >= 6")
     if args.device == "cuda" and not torch.cuda.is_available():
-        parser.error("CUDA requested but unavailable; use a scheduler-assigned GPU")
+        parser.error("CUDA requested but unavailable; install a CUDA build of PyTorch or use --device cpu")
     input_spacing, similarity, settings = None, args.similarity or "ncc", {}
     if args.preset == "auto":
         from experiments.protocol import dlir_settings

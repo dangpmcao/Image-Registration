@@ -1,15 +1,17 @@
-# Image Registration
+# Image Registration: Rueckert 1999 và DLIR trên 11 bộ dữ liệu y tế
 
-Đăng ký ảnh biến dạng bằng B-spline tối ưu cho từng cặp và CNN dự đoán phép biến đổi.
-Hai phương pháp theo paper được gọi riêng: **Rueckert 1999** và **DLIR của de Vos**.
-Baseline 2D/3D cũ vẫn giữ nguyên cách gọi để so sánh và ablation.
+Đăng ký ảnh (image registration) là tìm phép biến dạng đưa ảnh *moving* khớp lên ảnh *fixed*. Repo này cài đặt và so sánh hai phương pháp:
 
-Đối chiếu thuật toán, các lựa chọn số học và giới hạn tái lập nằm trong
-[paper/IMPLEMENTATION.md](paper/IMPLEMENTATION.md), dựa trên hai PDF gốc trong `paper/`.
+- **Rueckert 1999**: B-spline free-form deformation, tối ưu lại từ đầu cho từng cặp ảnh.
+- **DLIR (de Vos 2019)**: mạng CNN train một lần không cần nhãn, sau đó dự đoán biến dạng ngay cho cặp mới.
+
+Cả hai chạy trên cùng các cặp ảnh của 11 bộ dữ liệu. Tham số được chỉnh cho từng bộ, nên đây **không phải bản tái lập số liệu gốc** của hai paper; xem [paper/IMPLEMENTATION.md](paper/IMPLEMENTATION.md).
+
+**Mục lục:** [Kết quả](#kết-quả) · [Cài đặt](#1-cài-đặt) · [Tải dữ liệu](#2-tải-dữ-liệu) · [Dùng checkpoint](#3-dùng-checkpoint-dlir) · [Web demo](#4-chạy-web-demo) · [Train lại](#5-train-lại-từ-đầu) · [Lỗi thường gặp](#lỗi-thường-gặp)
 
 ## Kết quả
 
-Trung bình trên các cặp đánh giá của mỗi dataset. In đậm là phương pháp có trung bình tốt hơn.
+Trung bình trên các cặp đánh giá. In đậm là phương pháp có trung bình tốt hơn; R là Rueckert, D là DLIR.
 
 | Dataset | Số cặp | Chỉ số | Trước | Rueckert | DLIR | DLIR thắng | Gập % (R / D) | Thời gian mỗi cặp (R / D) |
 |---|---|---|---|---|---|---|---|---|
@@ -25,201 +27,209 @@ Trung bình trên các cặp đánh giá của mỗi dataset. In đậm là phư
 | IXI (T1↔T2) | 40 | NMI ↑ | 1.086 | **1.116** | 1.094 | 0/40 | 0.26 / 0.00 | 102.4 s / 40 ms |
 | Breast DCE-MRI | 10 | NCC ↑ | 0.845 | **0.915** | 0.890 | 1/10 | 0.20 / 0.73 | 37.7 s / 52 ms |
 
-- **DLIR có trung bình tốt hơn trên ảnh tim và MNIST.** Rõ nhất là ACDC. Trên MNIST và Sunnybrook 3D nó chỉ thắng khoảng một nửa số cặp, nên hai kết quả này không cho thấy DLIR vượt trội.
-- **Rueckert tốt hơn trên bảy dataset còn lại** (não, phổi, bụng, vú).
+- **DLIR có trung bình tốt hơn trên ảnh tim và MNIST**, rõ nhất là ACDC. Trên MNIST và Sunnybrook 3D nó chỉ thắng khoảng một nửa số cặp, nên hai kết quả này không cho thấy DLIR vượt trội.
+- **Rueckert tốt hơn trên bảy bộ còn lại** (não, phổi, bụng, vú).
 - **DLIR nhanh hơn nhiều khi áp dụng**: vài chục mili giây trên GPU, còn Rueckert mất 1–150 giây trên CPU. Thời gian DLIR chưa tính lúc train.
-- **DLIR thất bại trên AbdomenCTCT**: Dice thấp hơn cả khi chưa đăng ký và 5.57% voxel bị gập.
-- **DLIR gần như không cải thiện LungCT** (chỉ có 17 cặp train).
+- **DLIR thất bại trên AbdomenCTCT** (Dice thấp hơn cả khi chưa đăng ký) và gần như không cải thiện LungCT, nơi chỉ có 17 cặp train.
 
 Khi đọc bảng này cần lưu ý:
 
-- IXI và Breast chỉ có độ tương đồng ảnh (NMI, NCC), không có nhãn hay landmark. Trên IXI, Rueckert còn tối ưu trực tiếp NMI.
+- IXI và Breast không có nhãn hay landmark nên chỉ đo độ tương đồng ảnh. Trên IXI, Rueckert còn tối ưu trực tiếp NMI.
 - LungCT có 10 cặp, một cặp không có landmark nên không tính TRE.
-- Vài thiết lập DLIR của LungCT và IXI được sửa sau khi xem kết quả trên chính tập đánh giá.
-- Chưa kiểm định thống kê. Các cặp AbdomenCTCT dùng chung ảnh nên không độc lập.
+- Vài thiết lập DLIR của LungCT và IXI được sửa sau khi xem kết quả trên chính tập đánh giá, nên số có thể lạc quan.
+- Chưa kiểm định thống kê.
 
-In lại bảng số: `python scripts/summarize.py ../benchmark`.
+## 1. Cài đặt
 
-## Cấu trúc
+Cần Python 3 (đã chạy với 3.12 và 3.14). Không bắt buộc có GPU để dùng checkpoint và demo; chỉ cần GPU khi train DLIR. Nên có 16 GB RAM cho các bộ CT.
+
+```bash
+git clone https://github.com/dangpmcao/Image-Registration.git
+cd Image-Registration
+python -m venv .venv
+```
+
+Kích hoạt môi trường rồi cài thư viện:
+
+```bash
+source .venv/bin/activate          # Linux, macOS
+.venv\Scripts\activate             # Windows (PowerShell hoặc CMD)
+
+python -m pip install -r requirements.txt
+```
+
+Nếu muốn dùng GPU, cài bản PyTorch CUDA theo [hướng dẫn trên pytorch.org](https://pytorch.org/get-started/locally/).
+
+Kiểm tra cài đặt (chưa cần dữ liệu):
+
+```bash
+python -m unittest discover -s tests
+```
+
+**Mọi lệnh bên dưới đều chạy từ thư mục repo.**
+
+## 2. Tải dữ liệu
+
+Dữ liệu nằm trong thư mục `dataset/` **bên cạnh** thư mục repo:
 
 ```text
-Image-Registration/
-├── b-spline/       # Rueckert affine + NMI + FFD; baseline FFD 2D/3D
-├── cnn/            # DLIR nhiều tầng, spline interpolation, data protocol, train; baseline
-├── data/           # Loader, chia tập, hình học, đánh giá, download.md
-├── demo/           # CLI đăng ký một cặp; web demo so sánh hai phương pháp
-├── experiments/    # Protocol và benchmark hai phương pháp trên 11 dataset
-├── paper/          # Hai PDF gốc và đối chiếu implementation
-├── scripts/        # Chạy benchmark, bảng tổng hợp, đóng gói checkpoint; slurm/
-├── tests/          # Kiểm tra thuật toán, gradient, checkpoint và hình học
-├── results/        # <dataset>/cnn/ và <dataset>/b-spline/
-├── requirement.txt
-├── run_demo.py
-├── train.py
-├── README.md
-└── .gitignore
+thư-mục-của-bạn/
+├── Image-Registration/     # repo này
+└── dataset/                # script tự tạo
+    ├── mnist/
+    ├── acdc/
+    └── ...
 ```
 
-Mỗi lần chạy ghi `metrics.json`, `field.npz`, `preview.png` vào
-`results/<dataset>/<method>/<split>_seed<seed>/<pair>/<settings>/`.
-Checkpoint DLIR nằm trong `results/<dataset>/dlir/<run-name>/`; checkpoint baseline
-nằm trong `results/<dataset>/cnn/<run-name>/`. Smoke test lưu ở `/tmp`, không phải
-kết quả mô hình train đầy đủ.
-
-## Dataset
-
-Dữ liệu gốc nằm trong `../dataset/`; xem [data/download.md](data/download.md) để biết nguồn và cách tải. Các tên dataset đã có adapter:
-
-`mnist`, `oasis_2d`, `acdc`, `sunnybrook`, `sunnybrook_2d`, `lungct`, `nlst2023`, `oasis_3d`, `abdomenctct`, `tcia_breast_nact`, `ixi`.
-
-Sunnybrook 2D/3D dùng chung dữ liệu. Baseline dùng released train/val/test parts;
-DLIR cardiac dùng ba folds, tất cả cine phases để train, ED/ES hai chiều để test.
-Contours Sunnybrook được rasterize thành nhãn kèm mask các lát được annotate.
-Breast DCE chưa có segmentation voxel trong loader. Mask LungCT/NLST là ROI,
-không phải nhãn giải phẫu để tính Dice. IXI đa phương thức: NCC chỉ là baseline kỹ
-thuật; có thể chọn Rueckert/NMI để thử phương pháp dùng similarity khác.
-Learn2Reg NLST2023 không phải cohort NLST gốc của de Vos. DIR-Lab chưa có adapter
-và protocol leave-one-out; không tuyên bố tái lập thí nghiệm đó.
-
-## Chạy phương pháp theo paper
-
-Chạy các lệnh từ `Image-Registration/`. Cài dependencies:
-
-Cài dependency vào môi trường Python của bạn:
+Không cần tải hết. **Nên bắt đầu với `mnist` và `acdc`** (khoảng 180 MB), đủ để thử mọi bước bên dưới:
 
 ```bash
-python -m pip install -r requirement.txt
+bash scripts/download_datasets.sh mnist acdc
 ```
 
-Rueckert: affine 12 tham số, cubic FFD nhiều mức, NMI và bending weight 0.01.
-Ví dụ smoke trên ACDC (chuyển phương pháp sang dataset khác):
+Trên Windows, chạy lệnh này trong **Git Bash**. Script bỏ qua bộ đã tải xong và tải tiếp phần dang dở, nên chạy lại lúc nào cũng được. Tải tất cả bằng `bash scripts/download_datasets.sh all`.
+
+| Tên để tải | Dùng cho dataset | Nội dung | Dung lượng |
+|---|---|---|---|
+| `mnist` | `mnist` | Chữ số | 12 MB |
+| `oasis_2d` | `oasis_2d` | MRI não, lát 2D | 27 MB |
+| `acdc` | `acdc` | MRI tim | 170 MB |
+| `lungct` | `lungct` | CT phổi hít vào/thở ra | 0.5 GB |
+| `sunnybrook` | `sunnybrook`, `sunnybrook_2d` | MRI tim | 0.9 GB |
+| `abdomenctct` | `abdomenctct` | CT bụng | 1.1 GB |
+| `oasis_3d` | `oasis_3d` | MRI não 3D | 1.4 GB |
+| `tcia_breast_nact` | `tcia_breast_nact` | MRI vú | 2.6 GB |
+| `ixi` | `ixi` | MRI não T1 và T2 | 8 GB |
+| `nlst2023` | `nlst2023` | CT phổi | 11.7 GB |
+
+Không bộ nào cần tài khoản để tải. Đây là dữ liệu y tế công khai nhưng mỗi bộ có điều khoản sử dụng riêng; hãy đọc trên trang nguồn và không đăng lại ảnh. Link nguồn và cách tải bằng tay nằm ở [data/download.md](data/download.md).
+
+## 3. Dùng checkpoint DLIR
+
+File `dlir_checkpoints.tar.gz` **được gửi riêng**, không nằm trong repo. Nó chứa 11 model đã train, mỗi dataset một model. Có nó thì không cần train lại.
+
+**Bước 1.** Đặt file vào thư mục repo rồi giải nén vào `results/`:
 
 ```bash
-python run_demo.py --dataset acdc --method rueckert --device cpu \
-    --final-spacing-mm 10 --rueckert-levels 3 --max-dim 128
-```
-
-Trên breast NACT phải thêm `--roi Z0 Z1 Y0 Y1 X0 X1` với tọa độ voxel `(z,y,x)`
-đã kiểm tra trên ảnh; chạy riêng từng breast. `--max-dim` giới hạn độ phân giải
-pyramid; cấu hình này không mặc định là độ phân giải gốc của paper.
-
-DLIR cardiac: train các tầng tuần tự, đóng băng tầng trước, loss `-NCC + 0.05*bending`.
-Lệnh đầy đủ dưới đây chỉ chạy trong allocation có GPU:
-
-```bash
-python train.py --architecture dlir --dataset sunnybrook \
-    --preset sunnybrook-multi --fold 1 --run-name multi_fold1_seed42 \
-    --steps-per-stage 10000 --device cuda
-
-python run_demo.py --dataset sunnybrook --method dlir --split test \
-    --checkpoint results/sunnybrook/dlir/multi_fold1_seed42/best.pt --device cuda
-```
-
-`sunnybrook-single` là ablation một tầng; `--bending 0` là ablation bỏ bending.
-`chest-ct` cấu hình affine + ba tầng deformable theo Table 3, trên dataset địa
-phương LungCT/NLST2023. `custom` nhận JSON stage list qua `--stages-config`.
-Không gọi các dataset thay thế là tái lập cohort/thí nghiệm gốc.
-
-Submit ba cardiac folds bằng Slurm (mỗi task 1 GPU, chạy lần lượt):
-
-```bash
-cd /mnt/disk1/backup_user/dang.cpm/Optimization
-mkdir -p Image-Registration/results/slurm_logs
-sbatch --output="$PWD/Image-Registration/results/slurm_logs/dlir_%A_%a.log" \
-    Image-Registration/scripts/slurm/train_dlir.sbatch "$PWD"
-```
-
-Template này chưa được submit khi sửa code. Để resume cùng run/config, thêm
-`--resume` sau `"$PWD"`. Job giữ GPU do Slurm cấp, không gán device vật lý.
-Checkpoint lưu optimizer, stage/step, RNG, pair manifest, cấu hình và hash hai paper
-cùng source code. `best.pt` chỉ dùng các tầng đã train, kể cả nếu dừng giữa campaign.
-
-## Benchmark hai phương pháp trên toàn bộ dataset
-
-Cấu hình từng dataset (split đánh giá, tham số Rueckert, các tầng DLIR, loss) nằm ở
-[experiments/protocol.py](experiments/protocol.py). Đây là bản điều chỉnh, không tái lập
-y nguyên paper. Ảnh 2D được xếp thành 3 lát giống nhau và đăng ký trong mặt phẳng.
-OASIS 3D và AbdomenCTCT đánh giá trên cặp `val` có nhãn (Learn2Reg giấu nhãn test).
-LungCT/NLST có TRE từ landmark/keypoint.
-
-```bash
-# Rueckert (CPU; --shard i/n để chia nhiều tiến trình)
-python -m experiments.benchmark --method rueckert --datasets all
-
-# DLIR: train 11 model rồi đánh giá, mỗi task 1 GPU (chạy từ thư mục Optimization)
-sbatch --output="$PWD/Image-Registration/results/slurm_logs/bench_%A_%a.log" \
-    Image-Registration/scripts/slurm/benchmark_dlir.sbatch "$PWD"
-# hoặc từng dataset: python train.py --architecture dlir --dataset acdc --preset auto \
-#     --run-name bench --device cuda --cache-dir results/cache
-#   rồi python -m experiments.benchmark --method dlir --datasets acdc --device cuda
-
-# Hoặc train + đánh giá tuần tự trên GPU laptop (venv .venv có torch CUDA),
-# chạy lại để tiếp tục; log ở results/dlir_logs/
-bash scripts/train_all_local.sh
-
-# Demo so sánh
-python -m demo.export --benchmark ../benchmark
-python -m demo.serve          # mở http://127.0.0.1:8000
-```
-
-Benchmark ghi kết quả từng cặp vào `results/benchmark/<dataset>/<method>/`. Kết quả
-cuối chạy trên server được chép về `../benchmark/` (ngoài repo). Trên laptop phải truyền
-`--benchmark ../benchmark`, vì `results/benchmark/` ở đó chỉ là lần chạy thử chưa đủ.
-Demo đọc `demo/web/data/` do `demo.export` tạo ra (khoảng 800 MB, không commit) và
-không cần checkpoint hay GPU. Có thể mở thẳng một góc nhìn bằng
-`#dataset=acdc&mode=difference&plane=coronal`.
-
-### Checkpoint DLIR
-
-Chỉ cần checkpoint khi muốn chạy DLIR trên cặp mới. Trên server, script dưới đây gom
-checkpoint của các kết quả trong bảng và đối chiếu stage, step với file kết quả:
-
-```bash
-python scripts/pack_checkpoints.py      # tạo results/dlir_checkpoints.tar.gz
-```
-
-Trên máy khác, giải nén vào `results/` rồi dùng run `final`:
-
-```bash
+mkdir results
 tar -xzf dlir_checkpoints.tar.gz -C results
-python -m experiments.benchmark --method dlir --datasets acdc --run-name final \
-    --device cpu --output results/benchmark_final
 ```
 
-Rueckert dùng bước gradient chuẩn hoá theo control point dịch nhiều nhất
-(`ffd_norm="max"`), vì chuẩn L2 trên cả lưới làm bước quá nhỏ và tối ưu dừng sớm.
+Lệnh này dùng được trên Linux, macOS, Git Bash và PowerShell. Nếu `results` đã có thì bỏ qua lệnh đầu. Kết quả phải có dạng:
 
-## Baseline cũ
+```text
+results/
+├── acdc/dlir/final/best.pt
+├── mnist/dlir/final/best.pt
+└── ...                         # tổng cộng 11 dataset
+```
 
-B-spline FFD dùng NCC hoặc SSD, không có affine:
+Mỗi thư mục còn có `config.json` (cấu hình train) và `history.jsonl` (loss theo từng bước).
+
+**Bước 2.** Chạy thử một cặp ảnh:
 
 ```bash
-python run_demo.py --dataset oasis_2d --method b-spline
-python run_demo.py --dataset acdc --method b-spline --split val --pair-index 0
+python run_demo.py --dataset acdc --method dlir --split test --checkpoint results/acdc/dlir/final/best.pt
 ```
 
-CNN một tầng:
+Lệnh in ra các chỉ số và lưu vào `results/acdc/dlir/test_seed42/`: `preview.png` (ảnh trước và sau), `metrics.json`, `field.npz` (trường biến dạng). Đổi cặp bằng `--pair-index 1`. Lệnh tự dùng GPU nếu có.
+
+**Bước 3.** Đánh giá trên cả tập, luôn thêm `--run-name final`:
 
 ```bash
-python train.py --architecture baseline --dataset acdc --device cuda --run-name acdc_v1
-python run_demo.py --dataset acdc --method cnn --checkpoint results/acdc/cnn/acdc_v1/best.pt
+python -m experiments.benchmark --method dlir --datasets acdc --run-name final --device cpu
+python scripts/summarize.py
 ```
 
-`--root` cho phép trỏ tới thư mục dữ liệu khác; `--output` đổi thư mục kết quả. Với ảnh 3D, `--max-dim` quyết định độ phân giải lưới làm việc. Dùng `--help` ở từng lệnh để xem các tham số còn lại.
+Dice của DLIR trên ACDC phải xấp xỉ 0.801 như trong bảng; cột Rueckert trống nếu bạn chưa chạy nó. Có GPU thì đổi thành `--device cuda`.
 
-## Kiểm tra
+Checkpoint chỉ dùng cho đúng dataset đã train nó. Để dùng ảnh của bạn, cần viết thêm loader trong `data/` và nên train lại.
+
+## 4. Chạy web demo
+
+Web demo đặt hai phương pháp cạnh nhau: bảng điểm của các dataset, và từng cặp ảnh với lưới biến dạng. Repo không kèm ảnh vì điều khoản dữ liệu, nên bạn tạo kết quả trên máy mình trước. Cần làm xong mục 2 và 3.
+
+**Bước 1.** Chạy hai phương pháp trên 6 cặp đầu của mỗi dataset đã tải:
 
 ```bash
-OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python -m unittest discover -s tests -v
+python -m experiments.benchmark --method rueckert --datasets mnist acdc --max-pairs 6
+python -m experiments.benchmark --method dlir --datasets mnist acdc --max-pairs 6 --run-name final --device cpu
 ```
 
-Smoke train CPU trên Sunnybrook thật, với crop và batch nhỏ (khác full protocol):
+**Bước 2.** Xuất dữ liệu và mở demo:
 
 ```bash
-OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 python train.py --architecture dlir \
-    --dataset sunnybrook --preset sunnybrook-multi --fold 1 --run-name smoke \
-    --steps-per-stage 1 --batch-size 1 --val-pairs 1 --val-every 1 \
-    --crop-shape 6 24 24 --device cpu --output /tmp/registration-smoke
+python -m demo.export
+python -m demo.serve
 ```
 
-Không diễn giải checkpoint train vài bước thành chất lượng mô hình hoặc kết quả paper.
+Trình duyệt mở http://127.0.0.1:8000. Bấm `Ctrl+C` trong terminal để tắt. Nếu cổng 8000 đang bận, thêm `--port 8080`.
+
+- **Thêm dataset:** tải thêm dữ liệu, thêm tên vào `--datasets` rồi chạy lại cả hai bước. Cặp đã chạy được bỏ qua. Dataset chưa chạy hiện là "Not scored yet".
+- **Chỉ 6 cặp nên điểm khác bảng ở trên.** Bỏ `--max-pairs 6` để chạy cả tập.
+- **Thời gian:** trên CPU laptop, Rueckert mất khoảng 7 giây mỗi cặp MNIST và 30–45 giây mỗi cặp ACDC; các bộ 3D lớn mất vài phút mỗi cặp. DLIR mất khoảng 1 giây với hai bộ này.
+
+Trong mục **Inspect a pair** có bốn kiểu xem:
+
+| Kiểu xem | Ý nghĩa |
+|---|---|
+| Images | Ảnh sau khi đăng ký |
+| Difference to fixed | Chỗ còn lệch so với ảnh fixed, càng sáng càng lệch |
+| Checkerboard | Ghép xen kẽ hai ảnh để xem đường biên có khớp không |
+| Volume change | Vùng co, giãn; màu đỏ là chỗ bị gập (không hợp lý về giải phẫu) |
+
+## 5. Train lại từ đầu
+
+Cần GPU NVIDIA và bản PyTorch CUDA. Train một dataset rồi đánh giá:
+
+```bash
+python train.py --architecture dlir --dataset acdc --preset auto --run-name bench --device cuda --cache-dir results/cache
+python -m experiments.benchmark --method dlir --datasets acdc --run-name bench --device cuda --overwrite
+```
+
+`--preset auto` lấy cấu hình của từng dataset trong [experiments/protocol.py](experiments/protocol.py). Nếu bị ngắt, chạy lại lệnh train với `--resume`. Riêng `lungct` khởi tạo từ model `nlst2023`, nên phải train `nlst2023` với `--run-name bench` trước.
+
+Chạy cả hai phương pháp trên nhiều dataset (Linux hoặc Git Bash); các tùy chọn ghi ở đầu script:
+
+```bash
+DATASETS="mnist acdc" bash scripts/run_benchmark.sh
+```
+
+Preset theo đúng thiết lập trong paper DLIR (Sunnybrook, ba fold):
+
+```bash
+python train.py --architecture dlir --dataset sunnybrook --preset sunnybrook-multi --fold 1 --run-name multi_fold1 --steps-per-stage 10000 --device cuda
+```
+
+## Cấu trúc repo
+
+```text
+b-spline/       Rueckert (affine + NMI + FFD) và baseline FFD đơn giản
+cnn/            DLIR nhiều tầng, loss, vòng lặp train; baseline CNN một tầng
+data/           Loader từng dataset, chia tập, hình học, chỉ số đánh giá
+experiments/    Cấu hình từng dataset và chương trình benchmark
+demo/           Lệnh chạy một cặp, xuất dữ liệu, web demo
+scripts/        Tải dữ liệu, chạy benchmark, in bảng tổng hợp
+paper/          Đối chiếu code với hai paper
+tests/          Test thuật toán, không cần dữ liệu
+results/        Sinh ra khi chạy, không commit
+```
+
+Mọi lệnh đều có `--help`. `run_demo.py` còn chạy được Rueckert trên ảnh 3D (`--method rueckert`) và hai baseline (`--method b-spline`, `--method cnn`).
+
+## Lỗi thường gặp
+
+| Lỗi | Cách xử lý |
+|---|---|
+| `Dataset is absent: ...` | Chưa tải dataset đó, hoặc `dataset/` không nằm cạnh thư mục repo |
+| `skipped: no checkpoint at ...` | Thiếu `--run-name final`, hoặc giải nén checkpoint sai chỗ |
+| `No demo data yet` | Chạy `python -m demo.export` trước |
+| Chạy lại mà kết quả không đổi | Cặp đã có kết quả được bỏ qua; thêm `--overwrite` |
+| `CUDA requested but unavailable` | Dùng `--device cpu`, hoặc cài bản PyTorch CUDA |
+| Windows: `An Application Control policy has blocked this file` | Smart App Control chặn PyTorch. Thử lại, hoặc dùng một bản cài Python hay máy khác |
+| Windows: không chạy được lệnh `bash` | Cài [Git for Windows](https://git-scm.com/download/win) và chạy lệnh trong Git Bash |
+
+## Tài liệu tham khảo
+
+1. D. Rueckert et al., "Nonrigid registration using free-form deformations: application to breast MR images", *IEEE TMI*, 1999. [doi:10.1109/42.796284](https://doi.org/10.1109/42.796284)
+2. B. D. de Vos et al., "A deep learning framework for unsupervised affine and deformable image registration", *Medical Image Analysis*, 2019. [arXiv:1809.06130](https://arxiv.org/abs/1809.06130)

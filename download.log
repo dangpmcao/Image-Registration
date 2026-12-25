@@ -1,37 +1,0 @@
-nohup: ignoring input
-Downloading into /home/pmdcao/__HKU_SPACE__/optimization/dataset
-== mnist: already done, skip
-== oasis_2d_neurite: already done, skip
-== acdc: already done, skip
-== sunnybrook: already done, skip
-== learn2reg_lungct: already done, skip
-== learn2reg_oasis: already done, skip
-== learn2reg_abdomenctct: already done, skip
-== learn2reg_nlst2023: already done, skip
-== ixi: already done, skip
-== tcia_breast_nact
-2026-12-23 00:11:43,104 - Disk size needed: 2.57 GB
-2026-12-23 00:11:43,104 - Disk size available: 3.01 TB
-2026-12-23 00:11:43,209 - Not using s5cmd sync as the destination folder is empty or sync or progress bar is not requested
-2026-12-23 00:11:43,215 - Initial size of the directory: 0 bytes
-2026-12-23 00:11:43,215 - Approximate size of the files that need to be downloaded: 2.57 GB
-2791 series in collection, 64 patients
-63 DCE + 252 SEG series, 2574 MB
-Downloading data:   0%|          | 0.00/2.57G [00:00<?, ?B/s]Downloading data:   0%|          | 0.00/2.57G [00:00<?, ?B/s]Downloading data:   0%|          | 0.00/2.57G [00:01<?, ?B/s]Downloading data:   0%|          | 0.00/2.57G [00:01<?, ?B/s]Downloading data:   0%|          | 11.9M/2.57G [00:02<07:16, 5.87MB/s]Downloading data:   2%|▏         | 48.1M/2.57G [00:02<02:13, 18.9MB/s]Downloading data:   3%|▎         | 84.6M/2.57G [00:03<01:30, 27.5MB/s]Downloading data:   6%|▋         | 163M/2.57G [00:03<00:53, 45.3MB/s] Downloading data:   9%|▉         | 232M/2.57G [00:04<00:41, 56.3MB/s]Downloading data:  12%|█▏        | 300M/2.57G [00:04<00:35, 64.4MB/s]Downloading data:  14%|█▍        | 361M/2.57G [00:05<00:31, 69.5MB/s]Downloading data:  16%|█▌        | 416M/2.57G [00:05<00:29, 72.7MB/s]Downloading data:  19%|█▊        | 478M/2.57G [00:06<00:27, 76.3MB/s]Downloading data:  21%|██        | 534M/2.57G [00:06<00:26, 78.4MB/s]Downloading data:  23%|██▎       | 588M/2.57G [00:07<00:24, 80.0MB/s]Downloading data:  25%|██▍       | 641M/2.57G [00:07<00:23, 81.3MB/s]Downloading data:  27%|██▋       | 689M/2.57G [00:08<00:23, 81.7MB/s]Downloading data:  28%|██▊       | 727M/2.57G [00:08<00:22, 81.1MB/s]Downloading data:  30%|██▉       | 768M/2.57G [00:09<00:22, 80.7MB/s]Downloading data:  31%|███▏      | 809M/2.57G [00:10<00:21, 80.5MB/s]Downloading data:  33%|███▎      | 848M/2.57G [00:10<00:21, 80.0MB/s]Downloading data:  35%|███▍      | 889M/2.57G [00:11<00:21, 79.8MB/s]Downloading data:  36%|███▌      | 933M/2.57G [00:11<00:20, 79.9MB/s]Downloading data:  38%|███▊      | 976M/2.57G [00:12<00:20, 79.8MB/s]Downloading data:  40%|███▉      | 1.02G/2.57G [00:12<00:19, 80.0MB/s]Downloading data:  41%|████▏     | 1.07G/2.57G [00:13<00:18, 80.0MB/s]Downloading data:  43%|████▎     | 1.11G/2.57G [00:13<00:18, 80.2MB/s]Downloading data:  45%|████▌     | 1.16G/2.57G [00:14<00:17, 80.5MB/s]Downloading data:  47%|████▋     | 1.21G/2.57G [00:14<00:16, 80.6MB/s]Downloading data:  49%|████▊     | 1.25G/2.57G [00:15<00:16, 80.9MB/s]Downloading data:  50%|█████     | 1.30G/2.57G [00:16<00:15, 80.7MB/s]Downloading data:  52%|█████▏    | 1.35G/2.57G [00:16<00:15, 81.0MB/s]Downloading data:  54%|█████▍    | 1.39G/2.57G [00:17<00:14, 80.8MB/s]Downloading data:  56%|█████▌    | 1.43G/2.57G [00:17<00:14, 80.8MB/s]Downloading data:  57%|█████▋    | 1.48G/2.57G [00:18<00:13, 80.7MB/s]Downloading data:  59%|█████▉    | 1.52G/2.57G [00:18<00:13, 80.8MB/s]Downloading data:  61%|██████    | 1.57G/2.57G [00:19<00:12, 80.8MB/s]Downloading data:  63%|██████▎   | 1.61G/2.57G [00:19<00:11, 80.8MB/s]Downloading data:  64%|██████▍   | 1.66G/2.57G [00:20<00:11, 80.8MB/s]Downloading data:  66%|██████▌   | 1.70G/2.57G [00:21<00:10, 80.7MB/s]Downloading data:  68%|██████▊   | 1.75G/2.57G [00:21<00:10, 80.7MB/s]Downloading data:  70%|██████▉   | 1.79G/2.57G [00:22<00:09, 80.4MB/s]Downloading data:  72%|███████▏  | 1.84G/2.57G [00:22<00:09, 80.6MB/s]Downloading data:  73%|███████▎  | 1.89G/2.57G [00:23<00:08, 80.6MB/s]Downloading data:  75%|███████▌  | 1.93G/2.57G [00:24<00:07, 80.5MB/s]Downloading data:  77%|███████▋  | 1.98G/2.57G [00:24<00:07, 80.5MB/s]Downloading data:  79%|███████▊  | 2.03G/2.57G [00:25<00:06, 80.4MB/s]Downloading data:  81%|████████  | 2.08G/2.57G [00:25<00:06, 80.5MB/s]Downloading data:  83%|████████▎ | 2.13G/2.57G [00:27<00:05, 77.6MB/s]Downloading data:  83%|████████▎ | 2.13G/2.57G [00:28<00:05, 76.1MB/s]Downloading data:  84%|████████▍ | 2.16G/2.57G [00:28<00:05, 75.6MB/s]Downloading data:  85%|████████▌ | 2.20G/2.57G [00:29<00:04, 75.3MB/s]Downloading data:  87%|████████▋ | 2.24G/2.57G [00:29<00:04, 75.2MB/s]Downloading data:  89%|████████▉ | 2.29G/2.57G [00:30<00:03, 75.3MB/s]Downloading data:  91%|█████████ | 2.34G/2.57G [00:31<00:03, 75.0MB/s]Downloading data:  93%|█████████▎| 2.39G/2.57G [00:31<00:02, 75.1MB/s]Downloading data:  95%|█████████▍| 2.43G/2.57G [00:32<00:01, 74.9MB/s]Downloading data:  96%|█████████▋| 2.48G/2.57G [00:33<00:01, 75.0MB/s]Downloading data:  99%|█████████▊| 2.54G/2.57G [00:33<00:00, 75.3MB/s]Downloading data: 100%|█████████▉| 2.57G/2.57G [00:34<00:00, 74.7MB/s]Downloading data: 100%|█████████▉| 2.57G/2.57G [00:34<00:00, 73.5MB/s]Downloading data: 100%|█████████▉| 2.57G/2.57G [00:35<00:00, 72.3MB/s]Downloading data: 100%|█████████▉| 2.57G/2.57G [00:37<00:00, 68.8MB/s]Downloading data: 100%|█████████▉| 2.57G/2.57G [00:37<00:00, 67.7MB/s]Downloading data: 100%|█████████▉| 2.57G/2.57G [00:38<00:00, 66.6MB/s]Downloading data: 100%|█████████▉| 2.57G/2.57G [00:39<00:00, 65.6MB/s]Downloading data: 100%|█████████▉| 2.57G/2.57G [00:39<00:00, 64.6MB/s]Downloading data: 100%|█████████▉| 2.57G/2.57G [00:40<00:00, 63.6MB/s]Downloading data: 100%|█████████▉| 2.57G/2.57G [00:40<00:00, 63.6MB/s]
-2026-12-23 00:12:23,676 - Successfully downloaded files to /home/pmdcao/__HKU_SPACE__/optimization/dataset/tcia_breast_nact
-== tcia_breast_nact: done
-
-== Check
-mnist                                              4  [4]
-oasis_2d_neurite                                 419  [419]
-acdc/Images                                      300  [300]
-acdc/Masks                                       300  [300]
-sunnybrook                                         6  [6 folders]
-learn2reg_lungct/LungCT/imagesTr                  40  [40]
-learn2reg_oasis/OASIS/imagesTr                   414  [414]
-learn2reg_abdomenctct/AbdomenCTCT/imagesTr        30  [30]
-learn2reg_nlst2023/NLST/imagesTr                 420  [420]
-ixi/T1                                           581  [581]
-ixi/T2                                           578  [578]
-tcia_breast_nact                                  63  [~63]
-27G	/home/pmdcao/__HKU_SPACE__/optimization/dataset
